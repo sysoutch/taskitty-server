@@ -27,7 +27,6 @@ export async function renderPublicHome(root: HTMLElement, api: ServiceApi) {
     <section class="hero">
       <div class="hero-copy">
         <p class="eyebrow"><span class="eyebrow-dot"></span> YOUR WORK, IN GOOD ORDER</p>
-        <img class="hero-logo" src="/taskitty-text.png" alt="Taskitty">
         <h1>Make room<br>for <em>good work.</em></h1>
         <p class="hero-lede">Taskitty is a friendly workspace for planning projects, keeping everyday tasks moving, and seeing what matters next.</p>
         <a class="hero-link" href="#public-boards">Explore public boards <span aria-hidden="true">↓</span></a>
@@ -50,8 +49,8 @@ export async function renderPublicHome(root: HTMLElement, api: ServiceApi) {
       <div class="section-heading"><div><p class="eyebrow">BUILD WITH TASKITTY</p><h2 id="project-links-title">Choose your way in.</h2></div><p>Use the client that fits your day, or host your own shared service.</p></div>
       <div class="project-card-grid">
         <a class="project-card project-client" href="https://github.com/sysoutch/Taskitty" target="_blank" rel="noopener noreferrer"><span class="project-icon" aria-hidden="true">▣</span><span class="project-type">DESKTOP CLIENT</span><strong>Taskitty</strong><p>The local-first Rust desktop app for focused work and online workspaces.</p><span class="project-link">View on GitHub <b aria-hidden="true">↗</b></span></a>
-        <a class="project-card project-server" href="https://github.com/sysoutch/taskitty-server" target="_blank" rel="noopener noreferrer"><span class="project-icon" aria-hidden="true">⌂</span><span class="project-type">SELF-HOSTED SERVICE</span><strong>Taskitty Server</strong><p>Run your own shared API and browser workspace on a Debian server you control.</p><span class="project-link">View on GitHub <b aria-hidden="true">↗</b></span></a>
         <a class="project-card project-mobile" href="https://github.com/sysoutch/Taskitty-Go" target="_blank" rel="noopener noreferrer"><span class="project-icon" aria-hidden="true">◉</span><span class="project-type">ANDROID CLIENT</span><strong>Taskitty Go</strong><p>Keep an online workspace close at hand from your Android device.</p><span class="project-link">View on GitHub <b aria-hidden="true">↗</b></span></a>
+        <a class="project-card project-server" href="https://github.com/sysoutch/taskitty-server" target="_blank" rel="noopener noreferrer"><span class="project-icon" aria-hidden="true">⌂</span><span class="project-type">SELF-HOSTED SERVICE</span><strong>Taskitty Server</strong><p>Run your own shared API and browser workspace on a Debian server you control.</p><span class="project-link">View on GitHub <b aria-hidden="true">↗</b></span></a>
       </div>
     </section>
     <section class="feature-grid" aria-label="How Taskitty helps">
