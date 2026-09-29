@@ -1,0 +1,131 @@
+[CmdletBinding()]
+param(
+    # This is the supplied Debian host. Override it only for a replacement host.
+    [string]$ServerHost = "95.179.186.236",
+
+    # Leave blank to be asked at runtime. Fresh Debian cloud instances commonly
+    # use root; a sudo-capable deploy user is also supported.
+    [string]$SshUser,
+
+    # Override for a different deployment. Caddy needs a DNS name for trusted TLS.
+    [string]$Domain = "taskitty.urage.net",
+
+    # Optional path to the private key passed to OpenSSH.
+    [string]$IdentityFile,
+
+    # Print the target and local package only; do not open an SSH connection.
+    [switch]$WhatIf
+)
+
+$ErrorActionPreference = "Stop"
+
+function Require-Command([string]$Name) {
+    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
+        throw "Required command '$Name' was not found. Install Windows OpenSSH and bsdtar, then retry."
+    }
+}
+
+if ([string]::IsNullOrWhiteSpace($SshUser)) {
+    $SshUser = Read-Host "SSH user [root]"
+    if ([string]::IsNullOrWhiteSpace($SshUser)) { $SshUser = "root" }
+}
+if ($Domain -notmatch '^(?=.{1,253}$)([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$') {
+    throw "Domain must be a normal DNS name. An IP address cannot receive Caddy's public HTTPS certificate."
+}
+if ($SshUser -notmatch '^[a-zA-Z_][a-zA-Z0-9_-]*$') {
+    throw "SshUser contains unsupported characters."
+}
+
+Require-Command "ssh.exe"
+Require-Command "scp.exe"
+Require-Command "tar.exe"
+
+$projectDir = Split-Path -Parent $PSScriptRoot
+$repositoryDir = Split-Path -Parent $projectDir
+$archive = Join-Path ([System.IO.Path]::GetTempPath()) "taskitty-server-$([guid]::NewGuid().ToString('N')).tar.gz"
+$target = "$SshUser@$ServerHost"
+$remoteArchive = "/tmp/taskitty-server.tar.gz"
+
+try {
+    Write-Host "Packaging taskitty-server for $target..."
+    Push-Location $projectDir
+    try {
+        # Package the service repository only. This keeps the desktop and Android
+        # repositories out of a server deployment after the suite-folder move.
+        & tar.exe --exclude=.env --exclude=target --exclude=web/node_modules --exclude=web/dist --exclude=.git -czf $archive .
+        if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE." }
+    }
+    finally { Pop-Location }
+
+    if ($WhatIf) {
+        Write-Host "WhatIf: would upload $archive to $target and deploy it at ~/taskitty-global-data-service."
+        return
+    }
+
+    $sshArgs = @()
+    if ($IdentityFile) {
+        $resolvedKey = (Resolve-Path -LiteralPath $IdentityFile).Path
+        $sshArgs += "-i", $resolvedKey
+    }
+
+    Write-Host "Uploading to $target..."
+    & scp.exe @sshArgs $archive "${target}:$remoteArchive"
+    if ($LASTEXITCODE -ne 0) { throw "scp failed with exit code $LASTEXITCODE." }
+
+    # The .env file stays on the server and is never included in the archive.
+    # Random hex values avoid URL-escaping problems in PostgreSQL's URL.
+    $remoteScript = @'
+set -eu
+# Deploy under the connected user's home rather than /opt. This works for root
+# and for a Docker-enabled deploy user without assuming /opt is writable.
+deploy_dir="$HOME/taskitty-global-data-service"
+archive=__ARCHIVE__
+domain=__DOMAIN__
+stage_dir=$(mktemp -d "$HOME/.taskitty-deploy.XXXXXX")
+trap 'rm -rf "$stage_dir" "$archive"' EXIT
+
+if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+  echo "Docker Engine with the Compose plugin is required on this host." >&2
+  exit 1
+fi
+
+tar -xzf "$archive" -C "$stage_dir"
+if [ ! -d "$stage_dir/global-data-service" ]; then
+  echo "deployment archive did not contain global-data-service" >&2
+  exit 1
+fi
+mkdir -p "$deploy_dir"
+cp -a "$stage_dir/." "$deploy_dir/"
+cd "$deploy_dir"
+
+if [ ! -f .env ]; then
+  db_password=$(openssl rand -hex 32)
+  jwt_secret=$(openssl rand -hex 48)
+  umask 077
+  cat > .env <<EOF
+POSTGRES_PASSWORD=$db_password
+DATABASE_URL=postgres://global_data:$db_password@db:5432/global_data
+JWT_SECRET=$jwt_secret
+APP_DOMAIN=$domain
+ALLOWED_ORIGINS=https://$domain
+RUST_LOG=global_data_service=info,tower_http=info
+EOF
+  echo "Created $deploy_dir/.env with fresh server-side secrets."
+else
+  echo "Keeping existing $deploy_dir/.env."
+fi
+
+docker compose up -d --build --remove-orphans
+docker compose ps
+echo "Deployment complete. Once public DNS for $domain points here, check: https://$domain/health"
+'@
+    $remoteScript = $remoteScript.Replace("__ARCHIVE__", $remoteArchive).Replace("__DOMAIN__", $Domain.ToLowerInvariant())
+    $encodedScript = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($remoteScript))
+
+    Write-Host "Deploying on $target..."
+    & ssh.exe @sshArgs $target "printf '%s' '$encodedScript' | base64 -d | bash"
+    if ($LASTEXITCODE -ne 0) { throw "Remote deployment failed with exit code $LASTEXITCODE." }
+}
+finally {
+    Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+}

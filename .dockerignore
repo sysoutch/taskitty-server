@@ -1,0 +1,7 @@
+# Never copy host-generated dependencies or build products into a Linux image.
+# `npm ci` in the web-build stage supplies executables with correct Unix modes.
+web/node_modules/
+web/dist/
+target/
+.env
+.git/

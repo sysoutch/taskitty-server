@@ -1,0 +1,58 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+      asset-init:
+        condition: service_completed_successfully
+    volumes:
+      - taskitty-asset-data:/var/lib/global-data-service/assets
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: traefik
+      traefik.http.routers.taskitty-data.rule: Host(`taskitty.urage.net`)
+      traefik.http.routers.taskitty-data.entrypoints: web-secure
+      traefik.http.routers.taskitty-data.tls: "true"
+      traefik.http.routers.taskitty-data.tls.certresolver: default
+      traefik.http.services.taskitty-data.loadbalancer.server.port: "8080"
+    networks: [private, traefik]
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: global_data
+      POSTGRES_USER: global_data
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U global_data -d global_data"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [private]
+
+  # Named volumes are commonly created root-owned. Initialize just the asset
+  # directory once, then keep the web-facing service unprivileged (uid 10001).
+  asset-init:
+    image: alpine:3.20
+    restart: "no"
+    command: ["sh", "-c", "mkdir -p /assets && chown -R 10001:10001 /assets"]
+    volumes:
+      - taskitty-asset-data:/assets
+    networks: [private]
+
+volumes:
+  postgres-data:
+  # Content-addressed shared-workspace attachment bytes. Back this up together
+  # with PostgreSQL; it must survive application container replacement.
+  taskitty-asset-data:
+
+networks:
+  private:
+  traefik:
+    external: true
