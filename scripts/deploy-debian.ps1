@@ -41,7 +41,6 @@ Require-Command "scp.exe"
 Require-Command "tar.exe"
 
 $projectDir = Split-Path -Parent $PSScriptRoot
-$repositoryDir = Split-Path -Parent $projectDir
 $archive = Join-Path ([System.IO.Path]::GetTempPath()) "taskitty-server-$([guid]::NewGuid().ToString('N')).tar.gz"
 $target = "$SshUser@$ServerHost"
 $remoteArchive = "/tmp/taskitty-server.tar.gz"
@@ -90,8 +89,8 @@ if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>
 fi
 
 tar -xzf "$archive" -C "$stage_dir"
-if [ ! -d "$stage_dir/global-data-service" ]; then
-  echo "deployment archive did not contain global-data-service" >&2
+if [ ! -f "$stage_dir/Cargo.toml" ] || [ ! -f "$stage_dir/compose.yaml" ]; then
+  echo "deployment archive did not contain the Taskitty Server project root" >&2
   exit 1
 fi
 mkdir -p "$deploy_dir"
