@@ -14,6 +14,10 @@ body {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='440' height='360' viewBox='0 0 440 360'%3E%3Cg fill='%23f97316' fill-opacity='.055' transform='translate(38 36)'%3E%3Cellipse cx='34' cy='25' rx='9' ry='13' transform='rotate(-26 34 25)'/%3E%3Cellipse cx='58' cy='16' rx='9' ry='13'/%3E%3Cellipse cx='82' cy='25' rx='9' ry='13' transform='rotate(26 82 25)'/%3E%3Cpath d='M26 57c0-20 14-34 32-34s32 14 32 34c0 15-13 22-32 22S26 72 26 57Z'/%3E%3C/g%3E%3Cg fill='%231678f9' fill-opacity='.045' transform='translate(294 170) rotate(-18)'%3E%3Cellipse cx='22' cy='17' rx='7' ry='10'/%3E%3Cellipse cx='40' cy='10' rx='7' ry='10'/%3E%3Cellipse cx='58' cy='17' rx='7' ry='10'/%3E%3Cpath d='M13 43c0-15 11-26 27-26s27 11 27 26c0 11-11 17-27 17S13 54 13 43Z'/%3E%3C/g%3E%3C/svg%3E");
   background-size: auto, auto, 440px 360px;
 }
+#app { min-height: 100vh; }
+/* The imported Rust theme is a fixed-height desktop shell. The hosted client
+   needs document scrolling, while its board columns retain their own scroll areas. */
+body { min-width: 0; overflow-x: hidden; overflow-y: auto; }
 a { color: #0757bc; }
 button { border: 0; border-radius: 11px; padding: 11px 16px; color: var(--tk-ink); background: var(--tk-yellow); font: inherit; font-weight: 800; cursor: pointer; transition: transform .16s ease, filter .16s ease; }
 button:hover { filter: saturate(1.18) brightness(.98); transform: translateY(-1px); }
