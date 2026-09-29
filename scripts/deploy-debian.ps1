@@ -119,6 +119,9 @@ docker compose ps
 echo "Deployment complete. Once public DNS for $domain points here, check: https://$domain/health"
 '@
     $remoteScript = $remoteScript.Replace("__ARCHIVE__", $remoteArchive).Replace("__DOMAIN__", $Domain.ToLowerInvariant())
+    # Bash treats CRLF within control lines as syntax, so force the transmitted
+    # payload to Unix newlines even when this PowerShell file is edited on Windows.
+    $remoteScript = $remoteScript.Replace("`r`n", "`n")
     $encodedScript = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($remoteScript))
 
     Write-Host "Deploying on $target..."
