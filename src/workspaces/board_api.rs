@@ -14,10 +14,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::{ApiError, ApiResult, AppState, authenticated, workspace_role};
+use crate::AppState;
+use crate::auth::authenticated;
+use crate::error::{ApiError, ApiResult};
+use crate::workspaces::workspace_role;
 
 #[derive(Deserialize)]
-pub(super) struct TaskPageQuery {
+pub(crate) struct TaskPageQuery {
     offset: Option<i64>,
     limit: Option<i64>,
 }
@@ -38,7 +41,12 @@ async fn authorized_snapshot(
     .bind(workspace_id)
     .fetch_optional(&state.db)
     .await
-    .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not load workspace".into()))?
+    .map_err(|_| {
+        ApiError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "could not load workspace".into(),
+        )
+    })?
     .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "workspace not found".into()))
 }
 
@@ -250,25 +258,33 @@ fn read_task_page(
     Ok(json!({ "list": list, "offset": offset, "limit": limit, "total": total }))
 }
 
-pub(super) async fn shared_board_layout(
+pub(crate) async fn shared_board_layout(
     headers: HeaderMap,
     State(state): State<AppState>,
     Path((workspace_id, board_id)): Path<(Uuid, i64)>,
 ) -> ApiResult<Json<Value>> {
     let (revision, snapshot) = authorized_snapshot(&headers, &state, workspace_id).await?;
-    let board = with_snapshot(workspace_id, &snapshot, |db| read_board_layout(db, board_id))
-        .map_err(|error| {
-            if matches!(error, rusqlite::Error::QueryReturnedNoRows) {
-                ApiError(StatusCode::NOT_FOUND, "board not found in shared workspace".into())
-            } else {
-                tracing::error!(%workspace_id, board_id, %error, "could not read shared board layout");
-                ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not read board layout".into())
-            }
-        })?;
+    let board = with_snapshot(workspace_id, &snapshot, |db| {
+        read_board_layout(db, board_id)
+    })
+    .map_err(|error| {
+        if matches!(error, rusqlite::Error::QueryReturnedNoRows) {
+            ApiError(
+                StatusCode::NOT_FOUND,
+                "board not found in shared workspace".into(),
+            )
+        } else {
+            tracing::error!(%workspace_id, board_id, %error, "could not read shared board layout");
+            ApiError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "could not read board layout".into(),
+            )
+        }
+    })?;
     Ok(Json(json!({ "revision": revision, "board": board })))
 }
 
-pub(super) async fn shared_list_task_page(
+pub(crate) async fn shared_list_task_page(
     headers: HeaderMap,
     State(state): State<AppState>,
     Path((workspace_id, list_id)): Path<(Uuid, i64)>,
@@ -289,10 +305,16 @@ pub(super) async fn shared_list_task_page(
     })
     .map_err(|error| {
         if matches!(error, rusqlite::Error::QueryReturnedNoRows) {
-            ApiError(StatusCode::NOT_FOUND, "list not found in shared workspace".into())
+            ApiError(
+                StatusCode::NOT_FOUND,
+                "list not found in shared workspace".into(),
+            )
         } else {
             tracing::error!(%workspace_id, list_id, %error, "could not read shared task page");
-            ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not read task page".into())
+            ApiError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "could not read task page".into(),
+            )
         }
     })?;
     Ok(Json(json!({ "revision": revision, "page": page })))
