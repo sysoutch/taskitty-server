@@ -117,7 +117,11 @@ session do not see it. The welcome and private screens use the Taskitty
 yellow/orange/blue palette, paw background, wordmark, browser favicon, and
 social preview cover. The service serves Vite's root-level public files as
 well as `/assets`, including `/favicon.png` and `/taskitty.png` referenced by
-the browser tab and link-preview metadata. Social platforms cache preview
+the browser tab and link-preview metadata. Public board links (`/?board=<id>`)
+are served with per-board Open Graph and Twitter metadata: the board name
+together with its workspace name as the title, and the board's description when
+one is set, so chat apps preview the shared board itself; unknown or unpublished
+ids keep the generic page. Social platforms cache preview
 cards, so refresh the platform's preview cache after deploying metadata/image
 changes. The private board screen reuses the compiled Rust Taskitty theme/font
 assets and mirrors its board/list/card layout. Backstage
