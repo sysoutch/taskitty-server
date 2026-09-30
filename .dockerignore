@@ -1,5 +1,6 @@
 # Never copy host-generated dependencies or build products into a Linux image.
 web/dist/
+web/node_modules/
 target/
 .env
 .git/
