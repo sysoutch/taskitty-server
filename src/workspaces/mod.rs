@@ -2,6 +2,7 @@
 //! deletion, plus the membership role checks shared by every other workspace
 //! submodule.
 
+pub mod attachments;
 pub mod assets;
 pub mod board_api;
 pub mod members;
@@ -265,8 +266,9 @@ pub(crate) async fn replace_workspace_snapshot(
 }
 
 /// Permanently removes an online workspace. Only its owner may do this; foreign
-/// keys cascade memberships and abandoned upload sessions, while every local
-/// SQLite source/cache remains on the user's device as a recoverable backup.
+/// keys cascade memberships and abandoned upload sessions, attachment objects are
+/// removed from the bucket (and any legacy volume copy), while every local SQLite
+/// source/cache remains on the user's device as a recoverable backup.
 pub(crate) async fn delete_workspace(
     headers: HeaderMap,
     State(state): State<AppState>,
@@ -291,6 +293,15 @@ pub(crate) async fn delete_workspace(
             "workspace not found".into(),
         ))
     } else {
+        // The database rows cascade away; now drop the workspace's attachment
+        // objects from the bucket and any copy still on the legacy volume. A
+        // storage failure must not undo a successful deletion, so it is logged
+        // and left to `reconcile-assets` rather than surfaced as an error.
+        let prefix = format!("{id}/");
+        if let Err(error) = state.object_store.delete_prefix(&prefix).await {
+            tracing::warn!(workspace_id = %id, "could not delete workspace attachment objects: {error}");
+        }
+        let _ = std::fs::remove_dir_all(state.asset_root.join(id.to_string()));
         Ok(StatusCode::NO_CONTENT)
     }
 }

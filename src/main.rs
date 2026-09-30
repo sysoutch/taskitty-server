@@ -30,6 +30,7 @@ mod documents;
 mod error;
 mod public_boards;
 mod snapshot;
+mod storage;
 mod web;
 mod workspaces;
 
@@ -53,7 +54,10 @@ struct AppState {
     db: PgPool,
     jwt_secret: Arc<String>,
     login_failures: Arc<Mutex<HashMap<String, auth::LoginFailures>>>,
+    /// Legacy filesystem root. Kept only as a read fallback for objects not yet
+    /// migrated into MinIO; new writes always go to the object store.
     asset_root: Arc<PathBuf>,
+    object_store: Arc<storage::ObjectStore>,
     registration_enabled: bool,
 }
 
@@ -96,25 +100,55 @@ async fn main() {
         .expect("database migration failed");
     let mut args = env::args().skip(1);
     if let Some(command) = args.next() {
-        if command != "reset-password" {
-            panic!("unknown command; use reset-password EMAIL");
+        match command.as_str() {
+            "reset-password" => {
+                let email = args
+                    .next()
+                    .expect("usage: global-data-service reset-password EMAIL");
+                if args.next().is_some() {
+                    panic!("usage: global-data-service reset-password EMAIL");
+                }
+                auth::accounts::reset_password_from_stdin(&db, &email)
+                    .await
+                    .unwrap_or_else(|error| panic!("password reset failed: {error}"));
+                println!("Password reset completed.");
+            }
+            "migrate-assets-to-minio" => {
+                // Optional argument overrides the legacy volume location.
+                let root = args.next().map(PathBuf::from).or_else(|| env::var("TASKITTY_ASSET_ROOT").ok().map(PathBuf::from)).unwrap_or_else(|| PathBuf::from("/var/lib/global-data-service/assets"));
+                if args.next().is_some() {
+                    panic!("usage: global-data-service migrate-assets-to-minio [LEGACY_ROOT]");
+                }
+                let store = storage::ObjectStore::new(&storage::ObjectStoreConfig::from_env().expect("MinIO configuration is required (see .env.example)"));
+                storage::run_asset_migration(&store, &db, &root)
+                    .await
+                    .unwrap_or_else(|error| panic!("asset migration failed: {error}"));
+            }
+            "reconcile-assets" => {
+                let delete_orphans = args.next().map(|flag| flag == "--delete-orphans").unwrap_or(false);
+                if args.next().is_some() {
+                    panic!("usage: global-data-service reconcile-assets [--delete-orphans]");
+                }
+                let store = storage::ObjectStore::new(&storage::ObjectStoreConfig::from_env().expect("MinIO configuration is required (see .env.example)"));
+                storage::run_reconciliation(&store, &db, delete_orphans)
+                    .await
+                    .unwrap_or_else(|error| panic!("asset reconciliation failed: {error}"));
+            }
+            other => panic!("unknown command {other:?}; use reset-password EMAIL | migrate-assets-to-minio [LEGACY_ROOT] | reconcile-assets [--delete-orphans]"),
         }
-        let email = args
-            .next()
-            .expect("usage: global-data-service reset-password EMAIL");
-        if args.next().is_some() {
-            panic!("usage: global-data-service reset-password EMAIL");
-        }
-        auth::accounts::reset_password_from_stdin(&db, &email)
-            .await
-            .unwrap_or_else(|error| panic!("password reset failed: {error}"));
-        println!("Password reset completed.");
         return;
     }
     let origins: Vec<HeaderValue> = env::var("ALLOWED_ORIGINS")
         .unwrap_or_default()
         .split(',')
         .filter_map(|s| s.trim().parse().ok())
+        .collect();
+    // The bucket CORS rule needs the same origin list as strings; derive it here
+    // because `origins` is moved into the HTTP CORS layer below.
+    let cors_origins: Vec<String> = origins
+        .iter()
+        .filter_map(|origin| origin.to_str().ok())
+        .map(String::from)
         .collect();
     let cors = CorsLayer::new()
         .allow_methods([
@@ -147,11 +181,23 @@ async fn main() {
             .as_str(),
         "1" | "true" | "yes" | "on"
     );
+    // Attachment bytes live in a private MinIO bucket. The service talks to it
+    // over the internal endpoint; browsers only ever see short-lived presigned
+    // URLs minted against the public endpoint, so credentials stay server-side.
+    let object_store_config = storage::ObjectStoreConfig::from_env()
+        .expect("MinIO configuration is required (MINIO_ENDPOINT, MINIO_PUBLIC_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY)");
+    let object_store = storage::ObjectStore::new(&object_store_config);
+    object_store
+        .ensure_bucket(&cors_origins)
+        .await
+        .expect("could not prepare MinIO bucket");
+
     let state = AppState {
         db,
         jwt_secret: Arc::new(jwt_secret),
         login_failures: Arc::new(Mutex::new(HashMap::new())),
         asset_root: Arc::new(asset_root),
+        object_store,
         registration_enabled,
     };
 
@@ -230,6 +276,15 @@ async fn main() {
                 .post(workspaces::shared::create_shared_workspace_task_comment),
         )
         .route(
+            "/v1/shared-workspaces/{id}/tasks/{task_id}/attachments",
+            get(workspaces::attachments::list_task_attachments)
+                .post(workspaces::attachments::attach_task_asset),
+        )
+        .route(
+            "/v1/shared-workspaces/{id}/tasks/{task_id}/attachments/{attachment_id}",
+            delete(workspaces::attachments::detach_task_asset),
+        )
+        .route(
             "/v1/shared-workspaces/{id}/assets",
             get(workspaces::assets::list_shared_workspace_assets),
         )
@@ -238,6 +293,18 @@ async fn main() {
             get(workspaces::assets::get_shared_workspace_asset)
                 .put(workspaces::assets::put_shared_workspace_asset)
                 .layer(DefaultBodyLimit::max(MAX_SHARED_ASSET_BYTES)),
+        )
+        .route(
+            "/v1/shared-workspaces/{id}/assets/presign",
+            post(workspaces::attachments::presign_workspace_asset),
+        )
+        .route(
+            "/v1/shared-workspaces/{id}/assets/confirm",
+            post(workspaces::attachments::confirm_workspace_asset),
+        )
+        .route(
+            "/v1/shared-workspaces/{id}/assets/{hash}/download-url",
+            get(workspaces::attachments::workspace_asset_download_url),
         )
         .route(
             "/v1/workspace-uploads",

@@ -15,7 +15,7 @@ use crate::AppState;
 use crate::auth::authenticated;
 use crate::error::{ApiError, ApiResult, bad, forbidden};
 use crate::snapshot::{snapshot_managed_asset_hashes, validate_snapshot_assets};
-use crate::workspaces::assets::{asset_hash, normalized_asset_hash, upload_asset_path};
+use crate::workspaces::assets::{asset_hash, normalized_asset_hash};
 use crate::workspaces::{WorkspaceSummary, validate_workspace_name, workspace_role};
 use crate::{MAX_SHARED_ASSET_BYTES, MAX_SNAPSHOT_BYTES, WORKSPACE_UPLOAD_CHUNK_BYTES};
 
@@ -142,47 +142,19 @@ pub(crate) async fn put_workspace_upload_asset(
             "workspace upload not found".into(),
         ));
     }
-    let path = upload_asset_path(&state.asset_root, upload_id, hash);
-    let directory = path.parent().ok_or_else(|| {
-        ApiError(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "could not prepare attachment staging".into(),
-        )
-    })?;
-    std::fs::create_dir_all(directory).map_err(|_| {
-        ApiError(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "could not create attachment staging".into(),
-        )
-    })?;
-    if path.exists() {
-        let existing = std::fs::read(&path).map_err(|_| {
+    // Staged objects are private to this upload session (keyed by its UUID) and
+    // S3 PUTs are atomic, so the temporary-file dance from the volume era is gone.
+    let key = crate::storage::ObjectStore::staging_key(upload_id, hash);
+    state
+        .object_store
+        .put_object(&key, body.to_vec(), "application/octet-stream")
+        .await
+        .map_err(|error| {
             ApiError(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "could not read staged attachment".into(),
+                format!("could not stage workspace attachment: {error}"),
             )
         })?;
-        if asset_hash(&existing) != hash {
-            return Err(ApiError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "staged attachment failed its integrity check".into(),
-            ));
-        }
-    } else {
-        let temporary = directory.join(format!(".{hash}.{}.uploading", Uuid::new_v4()));
-        std::fs::write(&temporary, &body).map_err(|_| {
-            ApiError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "could not stage workspace attachment".into(),
-            )
-        })?;
-        std::fs::rename(&temporary, &path).map_err(|_| {
-            ApiError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "could not finalize staged attachment".into(),
-            )
-        })?;
-    }
     sqlx::query("INSERT INTO shared_workspace_upload_asset (upload_id,sha256,byte_len) VALUES ($1,$2,$3) ON CONFLICT (upload_id,sha256) DO NOTHING")
         .bind(upload_id).bind(hash).bind(body.len() as i64).execute(&state.db).await
         .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not save staged attachment manifest".into()))?;
@@ -240,8 +212,10 @@ pub(crate) async fn complete_workspace_upload(
                     "workspace snapshot references an attachment that was not staged",
                 ));
             };
-            let bytes = std::fs::read(upload_asset_path(&state.asset_root, id, hash))
-                .map_err(|_| bad("a staged attachment is missing"))?;
+            // `get_object` also reads the legacy `.staging/` volume, so uploads
+            // started before the migration still complete cleanly.
+            let key = crate::storage::ObjectStore::staging_key(id, hash);
+            let bytes = state.object_store.get_object(&key).await.map_err(|_| bad("a staged attachment is missing"))?;
             if bytes.len() as i64 != byte_len || asset_hash(&bytes) != hash.as_str() {
                 return Err(bad("a staged attachment failed its integrity check"));
             }
@@ -257,10 +231,10 @@ pub(crate) async fn complete_workspace_upload(
                 .bind(workspace_id).bind(hash).bind(byte_len).execute(&mut *tx).await
                 .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not save workspace attachment manifest".into()))?;
         }
-        if !asset_hashes.is_empty() {
-            let staging = state.asset_root.join(".staging").join(id.to_string());
-            let destination = state.asset_root.join(workspace_id.to_string());
-            std::fs::rename(&staging, &destination).map_err(|_| {
+        for hash in &asset_hashes {
+            let source = crate::storage::ObjectStore::staging_key(id, hash);
+            let destination = crate::storage::ObjectStore::workspace_key(workspace_id, hash);
+            state.object_store.copy_object(&source, &destination).await.map_err(|_| {
                 ApiError(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "could not promote staged workspace attachments".into(),

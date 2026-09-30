@@ -100,6 +100,8 @@ cd "$deploy_dir"
 if [ ! -f .env ]; then
   db_password=$(openssl rand -hex 32)
   jwt_secret=$(openssl rand -hex 48)
+  minio_access_key=$(openssl rand -hex 10)
+  minio_secret_key=$(openssl rand -hex 20)
   umask 077
   cat > .env <<EOF
 POSTGRES_PASSWORD=$db_password
@@ -107,6 +109,10 @@ DATABASE_URL=postgres://global_data:$db_password@db:5432/global_data
 JWT_SECRET=$jwt_secret
 APP_DOMAIN=$domain
 ALLOWED_ORIGINS=https://$domain
+MINIO_ENDPOINT=http://minio:9000
+MINIO_PUBLIC_ENDPOINT=https://assets.$domain
+MINIO_ACCESS_KEY=$minio_access_key
+MINIO_SECRET_KEY=$minio_secret_key
 RUST_LOG=global_data_service=info,tower_http=info
 EOF
   echo "Created $deploy_dir/.env with fresh server-side secrets."

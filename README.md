@@ -53,7 +53,10 @@ It provides:
 
    For the intended hostname, replace the current `taskitty.urage.net` DNS
    target with an `A` record for `95.179.186.236` (and remove its existing
-   CNAME). Wait for the change to resolve publicly before the first deployment;
+   CNAME). Also point an `A`/`AAAA` record for `assets.taskitty.urage.net` at
+   the same server: presigned attachment upload/download URLs are served from
+   that host, and Traefik needs it to resolve before issuing its certificate.
+   Wait for both names to resolve publicly before the first deployment;
    otherwise Traefik's ACME certificate request will fail.
 2. Run the PowerShell deployment script from this repository. It defaults to
    `95.179.186.236`, copies only this service into
@@ -96,12 +99,16 @@ hairpin NAT works. This preserves a valid public TLS certificate; exposing a
 second plaintext LAN endpoint would weaken the service and is deliberately not
 configured.
 
-The Compose deployment also creates the persistent `taskitty-asset-data` volume
-for the new content-addressed attachment object store. Back it up together with
+Attachment bytes live in a private MinIO container on the Docker network
+(`http://minio:9000`, `minio-data` volume). Browsers never route attachment
+bytes through the API: the service mints short-lived presigned URLs against the
+public host (`MINIO_PUBLIC_ENDPOINT`, default `assets.taskitty.urage.net`) and
+the browser uploads/downloads directly. Back up `minio-data` together with
 `postgres-data`: a workspace snapshot without its managed attachment objects is
-incomplete. Set `TASKITTY_ASSET_ROOT` only when deliberately mounting a
-different persistent directory; its default is the volume path inside the app
-container.
+incomplete. The legacy `taskitty-asset-data` volume remains as a read fallback
+during migration; run the one-shot `migrate-assets-to-minio` command to copy it
+into the bucket (see "Attachment object store" below). Set `TASKITTY_ASSET_ROOT`
+only when deliberately mounting a different legacy directory.
 
 ## Browser client and public boards
 
@@ -267,12 +274,46 @@ for compatibility.
 | `GET` | `/v1/shared-workspaces/{id}/assets` | Authenticated manifest of verified filesystem attachment objects. |
 | `PUT` | `/v1/shared-workspaces/{id}/assets/{sha256}` | Owner/editor preflights one SHA-256-verified object (1 byte–50 MiB); filename does not control storage paths. |
 | `GET` | `/v1/shared-workspaces/{id}/assets/{sha256}` | Authenticated attachment download with a digest integrity check. |
+| `POST` | `/v1/shared-workspaces/{id}/assets/presign` | Exchange a validated `{ "hash", "byte_len", "content_type" }` triple for a short-lived presigned PUT; the browser then uploads bytes directly to MinIO. |
+| `POST` | `/v1/shared-workspaces/{id}/assets/confirm` | Re-download and re-hash an uploaded object before it may enter the workspace manifest. |
+| `GET` | `/v1/shared-workspaces/{id}/assets/{hash}/download-url` | Mint a short-lived presigned GET that restores the stored filename via Content-Disposition. |
+| `GET/POST` | `/v1/shared-workspaces/{id}/tasks/{task_id}/attachments` | List a task's attachments or attach an existing manifest object to it. |
+| `DELETE` | `/v1/shared-workspaces/{id}/tasks/{task_id}/attachments/{attachment_id}` | Detach one attachment from a task (owner/editor). |
 
-The asset routes are the first rollout stage, not a switch of existing
-workspaces: current desktop/Android clients still embed attachment BLOBs in
-their SQLite snapshots. Do not set `attachment.filePath` to an asset hash or
-rely on the manifest for a shared workspace until the planned desktop migration
-and manifest-aware snapshot push/pull are deployed together.
+Browser clients use the presigned flow end to end: presign locks the declared
+content length and type into the upload signature, confirm re-downloads and
+re-hashes the object before it may enter the manifest, and each download mints
+a fresh short-lived GET. The plain `PUT`/`GET .../assets/{sha256}` routes
+remain for desktop clients, which still embed attachment BLOBs in their SQLite
+snapshots; do not set `attachment.filePath` to an asset hash or rely on the
+manifest for a shared workspace until the planned desktop migration and
+manifest-aware snapshot push/pull are deployed together. Objects that exist only
+on the legacy volume are promoted into the bucket on first read, so downloads
+keep working during the migration window.
+
+## Attachment object store
+
+Attachment bytes live in a private MinIO bucket with content-addressed keys:
+workspace objects at `<workspace-id>/<sha256>` and staged browser uploads under
+`staging/<upload-id>/<sha256>`. The service talks to MinIO over the internal
+endpoint and only ever hands browsers short-lived, object-scoped presigned URLs
+minted against the public endpoint — credentials never leave the server.
+
+Configuration (see `.env.example`): `MINIO_ENDPOINT`, `MINIO_PUBLIC_ENDPOINT`,
+`MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY` are required; `MINIO_REGION` and
+`MINIO_BUCKET` default to `us-east-1` and `taskitty-attachments`. The public
+host must resolve publicly with a valid TLS certificate, and the app origins in
+`ALLOWED_ORIGINS` drive the bucket's CORS rule so presigned browser access is
+allowed.
+
+Maintenance commands (run against the service container):
+
+```sh
+# One-shot, digest-verified copy of the legacy volume into the bucket:
+docker compose run --rm app global-data-service migrate-assets-to-minio
+# Report manifest/bucket drift; add --delete-orphans to remove unreferenced objects:
+docker compose run --rm app global-data-service reconcile-assets
+```
 
 The server never silently overwrites an online workspace. Editors can push only
 against the revision their local cache was downloaded at; viewers are read-only;

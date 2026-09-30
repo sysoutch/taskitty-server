@@ -1,5 +1,12 @@
 # Attachment object-store plan
 
+> **Status (2026-09):** The durable backend moved from the service volume to a
+> private MinIO/S3 bucket (`src/storage.rs`). Browsers upload and download
+> through short-lived presigned URLs; the legacy filesystem volume remains as a
+> read fallback with on-demand promotion, plus one-shot `migrate-assets-to-minio`
+> and `reconcile-assets` maintenance commands. The content-addressed layout,
+> digest verification, and manifest rules below are unchanged.
+
 ## Decision
 
 New attachment bytes move out of SQLite and PostgreSQL into a persistent,

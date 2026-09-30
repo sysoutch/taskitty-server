@@ -11,6 +11,9 @@ description = "A self-hosted multi-user JSON document service for Debian"
 
 [dependencies]
 argon2 = "0.5"
+aws-credential-types = { version = "1", features = ["hardcoded-credentials"] }
+aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio", "rustls"] }
+aws-types = "1"
 axum = { version = "0.8", features = ["macros"] }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
