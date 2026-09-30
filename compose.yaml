@@ -52,9 +52,24 @@ services:
   # The app talks to it over the private network; browsers reach presigned
   # upload/download URLs through the public s3.* host below. Only the S3
   # API port is exposed — never the MinIO console (9001).
+  # Upstream minio/minio was archived in Apr 2026 and its Docker Hub images
+  # removed; this pinned community repack of the last official release stands
+  # in. Do not "fix" it back to minio/minio.
+  minio-data-init:
+    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
+    restart: "no"
+    entrypoint: ["sh", "-c"]
+    command: ["chown -R $(id -u minio):$(id -g minio) /data && chmod 700 /data"]
+    volumes:
+      - minio-data:/data
+    networks: [private]
+
   minio:
-    image: minio/minio:latest
+    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
     restart: unless-stopped
+    depends_on:
+      minio-data-init:
+        condition: service_completed_successfully
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY in .env}
@@ -62,7 +77,8 @@ services:
     volumes:
       - minio-data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      # The repack image ships no mc or curl; busybox wget is present on alpine.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1"]
       interval: 5s
       timeout: 3s
       retries: 20

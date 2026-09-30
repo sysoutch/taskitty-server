@@ -95,10 +95,26 @@ fi
 # quoted heredoc keeps ${...} and backticks literal; PowerShell already filled
 # in __ASSETS_HOST__ above.
 cat > compose.yaml <<'EOF'
+# Upstream minio/minio was archived in Apr 2026 and its Docker Hub images were
+# removed, so this pinned community repack of the last official release stands
+# in. Do not "fix" it back to minio/minio (see alpine-docker/minio on GitHub).
 services:
+  # The repack runs as a non-root user and never pre-creates /data, so a fresh
+  # named volume would be root-owned and unwritable; fix ownership once first.
+  data-init:
+    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
+    entrypoint: ["sh", "-c"]
+    command: ["chown -R $(id -u minio):$(id -g minio) /data && chmod 700 /data"]
+    volumes: [minio-data:/data]
+    networks: []
+    restart: "no"
+
   minio:
-    image: minio/minio:latest
+    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
     container_name: taskitty-minio
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -107,7 +123,8 @@ services:
     volumes:
       - minio-data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      # The repack image ships no mc or curl; busybox wget is present on alpine.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -134,12 +151,13 @@ docker compose up -d
 # Wait for the healthcheck before reporting success (60 x 2s = 120s).
 status=starting
 for _ in $(seq 1 60); do
-  status=$(docker inspect --format '{{.State.Health.Status}}' taskitty-minio)
+  status=$(docker inspect --format '{{.State.Health.Status}}' taskitty-minio 2>/dev/null || echo missing)
   if [ "$status" = healthy ]; then break; fi
   sleep 2
 done
 if [ "$status" != healthy ]; then
-  echo "MinIO did not become healthy in time (last status: $status). Check: docker logs taskitty-minio" >&2
+  echo "MinIO did not become healthy in time (last status: $status)." >&2
+  echo 'Check: cd ~/minio && docker compose ps && docker compose logs' >&2
   exit 1
 fi
 
@@ -156,12 +174,14 @@ if docker network inspect "$app_net" >/dev/null 2>&1; then
   shared=1
 fi
 
-# Prove the generated credentials work against the S3 API. The one-shot
-# container is hidden from Traefik so it cannot shadow the assets router while
-# it runs.
+# Prove the generated credentials work against the S3 API. The official mc
+# image is gone from Docker Hub, so use AWS's own CLI image (pinned) instead.
+# The one-shot container is hidden from Traefik so it cannot shadow the assets
+# router while it runs.
 set -a; . ./.env; set +a
-docker run --rm --network traefik --label traefik.enable=false minio/minio:latest \
-  mc alias set local http://taskitty-minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+docker run --rm --network traefik --label traefik.enable=false \
+  -e AWS_ACCESS_KEY_ID="$MINIO_ROOT_USER" -e AWS_SECRET_ACCESS_KEY="$MINIO_ROOT_PASSWORD" \
+  amazon/aws-cli:2.37.6 s3 ls --endpoint-url http://taskitty-minio:9000 --region us-east-1 >/dev/null
 echo "S3 API verified with the credentials in $deploy_dir/.env."
 
 if docker ps --format '{{.Names}}' | grep -q '^taskitty-global-data-service-minio-'; then
@@ -192,7 +212,7 @@ echo "  Credentials     : $deploy_dir/.env"
 echo "Next: make sure DNS for $assets_host resolves publicly so Traefik can issue its certificate."
 '@
 
-$remoteScript = $remoteScript.Replace("__ASSETS_HOST__", $assetsHost).Replace("`r`n", "`n")
+$remoteScript = $remoteScript.Replace("__ASSETS_HOST__", $assetsHost).Replace("`r`n", "`n").TrimEnd([char]13)
 # Bash treats CRLF within control lines as syntax, so force the transmitted
 # payload to Unix newlines even when this PowerShell file is edited on Windows.
 $encodedScript = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($remoteScript))
