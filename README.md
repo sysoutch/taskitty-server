@@ -146,10 +146,15 @@ settings are validated against the current shared SQLite snapshot so stale list
 IDs cannot silently expose a different board after a sync.
 
 The browser console is deliberately not yet full desktop parity. It cannot
-create or reorder boards/lists, edit tags, or manage attachments, because the
-shared API has no revision-safe endpoints for those operations.
-Those must be added to the service first; writing raw SQLite snapshots from the
-browser would bypass the desktop/Android conflict model and is unsafe.
+create or reorder boards/lists or edit tags, because the shared API has no
+revision-safe endpoints for those operations; they must be added to the service
+first. Writing raw SQLite snapshots from the browser would bypass the
+desktop/Android conflict model and is unsafe. Task attachments are managed in
+the task editor: existing ones list with sizes and download through short-lived
+presigned GET URLs, and new uploads hash locally, stream straight to object
+storage over a presigned PUT with progress reporting, then confirm before being
+linked with the same revision guard as every other shared edit. Viewers see
+read-only attachment lists.
 
 The console exposes no global user directory. Owners can add a registered user
 by email, change an editor/viewer role, remove a non-owner member, or delete a

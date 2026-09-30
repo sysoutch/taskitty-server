@@ -1,4 +1,5 @@
-import type { PrivateBoardGraph, PublicBoardSettings, PublicBoardUpdate, ServiceApi, SharedBoard, SharedTask, Workspace } from "./api";
+import type { PrivateBoardGraph, PublicBoardSettings, PublicBoardUpdate, ServiceApi, SharedAsset, SharedBoard, TaskAttachment, SharedTask, Workspace } from "./api";
+import { contentTypeFor, formatBytes, sha256Hex, uploadToPresignedUrl } from "./attachments";
 import { hasActiveSession, tokenKey } from "./session";
 
 const brand = '<img class="brand-logo" src="/taskitty-text.png" alt="Taskitty">';
@@ -73,14 +74,93 @@ async function openTask(root: HTMLElement, api: ServiceApi, workspace: Workspace
   dialog.append(close, make("h2", task.name), make("label", "Title"), title, make("label", "Description"), description);
   const flags = make("div"); flags.className = "options";
   for (const [label, input] of [["Done", done], ["Doing", doing], ["On hold", hold]] as const) { const row = make("label"); row.append(input, document.createTextNode(` ${label}`)); flags.append(row); }
-  dialog.append(flags, make("label", "Due date"), due, save, make("h3", "Comments"), comments, commentInput, commentSave);
+  const attachmentsSection = make("section"); attachmentsSection.className = "attachments";
+  attachmentsSection.append(make("h3", "Attachments"));
+  const attachmentList = make("div"); attachmentList.className = "attachment-list";
+  const attachmentStatus = make("p"); attachmentStatus.className = "attachment-status";
+  const progressTrack = make("div"); progressTrack.className = "attachment-progress";
+  const progressBar = make("span"); progressTrack.append(progressBar);
+  attachmentsSection.append(attachmentList, attachmentStatus, progressTrack);
+  const fileInput = document.createElement("input"); fileInput.type = "file"; fileInput.multiple = true; fileInput.setAttribute("aria-label", "Files to attach to this task");
+  let attachButton: HTMLButtonElement | null = null;
+  if (!readOnly) {
+    attachButton = make("button", "Attach files") as HTMLButtonElement;
+    const uploadRow = make("div"); uploadRow.className = "attach-upload";
+    uploadRow.append(fileInput, attachButton); attachmentsSection.append(uploadRow);
+  }
+  dialog.append(flags, make("label", "Due date"), due, attachmentsSection, save, make("h3", "Comments"), comments, commentInput, commentSave);
   close.onclick = () => dialog.remove(); root.append(dialog);
   let revision = workspace.revision;
+  let attachments: TaskAttachment[] = [];
+  const renderAttachments = () => {
+    attachmentList.replaceChildren(...attachments.map(att => {
+      const row = make("div"); row.className = "attachment-row";
+      const name = make("span", att.name); name.className = "attachment-name";
+      const size = make("span", att.byte_len != null ? formatBytes(att.byte_len) : "size unknown"); size.className = "attachment-size";
+      const download = make("button", "Download") as HTMLButtonElement;
+      download.onclick = async () => {
+        try {
+          const result = await api.assetDownloadUrl(workspace.id, att.hash);
+          const link = document.createElement("a"); link.href = result.url; link.click();
+        } catch (error) { showNotice(root, error instanceof Error ? error.message : "Could not get a download URL", true); }
+      };
+      row.append(name, size, download);
+      if (!readOnly) {
+        const remove = make("button", "Remove") as HTMLButtonElement; remove.className = "danger";
+        remove.onclick = async () => {
+          try {
+            const result = await api.detachTaskAsset(workspace.id, task.id, att.attachment_id, workspace.revision);
+            workspace.revision = result.revision; revision = result.revision;
+            attachments = await api.taskAttachments(workspace.id, task.id); renderAttachments(); showNotice(root, "Attachment removed.");
+          } catch (error) { showNotice(root, error instanceof Error ? error.message : "Could not remove attachment", true); }
+        };
+        row.append(remove);
+      }
+      return row;
+    }));
+  };
+  const setProgress = (fraction: number) => { progressBar.style.width = `${Math.round(fraction * 100)}%`; };
+  if (attachButton) {
+    attachButton.onclick = async () => {
+      const files = Array.from(fileInput.files ?? []);
+      if (!files.length) return;
+      attachButton.disabled = true; progressTrack.style.display = "block"; setProgress(0);
+      try {
+        let manifest: SharedAsset[] | null = null;
+        for (const file of files) {
+          attachmentStatus.textContent = `Hashing ${file.name}…`;
+          const hash = await sha256Hex(await file.arrayBuffer());
+          if (attachments.some(att => att.hash === hash)) { attachmentStatus.textContent = `${file.name} is already attached.`; continue; }
+          manifest ??= await api.sharedAssets(workspace.id);
+          if (!manifest.some(asset => asset.sha256 === hash)) {
+            const contentType = contentTypeFor(file);
+            attachmentStatus.textContent = `Requesting upload slot for ${file.name}…`;
+            const presigned = await api.presignAsset(workspace.id, hash, file.size, contentType);
+            attachmentStatus.textContent = `Uploading ${file.name}…`;
+            await uploadToPresignedUrl(presigned.upload_url, file, contentType, setProgress);
+            attachmentStatus.textContent = `Confirming ${file.name} with the server…`;
+            await api.confirmAsset(workspace.id, hash, file.name);
+          } else {
+            attachmentStatus.textContent = `Linking ${file.name} to this task…`;
+          }
+          const result = await api.attachTaskAsset(workspace.id, task.id, hash, workspace.revision);
+          workspace.revision = result.revision; revision = result.revision; attachments = result.attachments; renderAttachments();
+          attachmentStatus.textContent = `Attached ${file.name}.`;
+        }
+        fileInput.value = "";
+      } catch (error) {
+        showNotice(root, error instanceof Error ? error.message : "Attachment upload failed", true);
+      } finally {
+        attachButton.disabled = false; progressTrack.style.display = "none";
+      }
+    };
+  }
   const loadComments = async () => {
     const result = await api.taskComments(workspace.id, task.id); revision = result.revision;
     comments.replaceChildren(...result.comments.map(comment => { const row = make("article"); row.className = "comment"; row.append(make("p", comment.message), make("small", comment.added_at)); return row; }));
   };
   try { await loadComments(); } catch (error) { comments.textContent = error instanceof Error ? error.message : "Could not load comments."; }
+  try { attachments = await api.taskAttachments(workspace.id, task.id); renderAttachments(); } catch (error) { attachmentList.append(make("p", error instanceof Error ? error.message : "Could not load attachments.")); }
   save.onclick = async () => {
     try {
       const result = await api.updateTask(workspace.id, task.id, { expected_revision: revision, name: title.value.trim(), description: description.value, done: done.checked, doing: doing.checked, on_hold: hold.checked, due: due.value });

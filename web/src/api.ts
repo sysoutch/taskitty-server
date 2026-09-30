@@ -15,6 +15,9 @@ export type PublicBoardSettings = {
   show_images: boolean; show_due_dates: boolean;
 };
 export type PublicBoardUpdate = Omit<PublicBoardSettings, "public_id" | "workspace_id"> & { published: boolean };
+export type SharedAsset = { sha256: string; byte_len: number; name?: string | null };
+export type TaskAttachment = { attachment_id: number; name: string; hash: string; byte_len: number | null };
+export type PresignedUpload = { upload_url: string; hash: string; byte_len: number };
 export class ServiceApi {
   constructor(private readonly token: () => string | null) {}
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -35,6 +38,13 @@ export class ServiceApi {
   updateTask(workspaceId: string, taskId: number, patch: TaskPatch) { return this.request<{ revision: number; task: SharedTask }>(`/v1/shared-workspaces/${encodeURIComponent(workspaceId)}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(patch) }); }
   taskComments(workspaceId: string, taskId: number) { return this.request<{ revision: number; comments: SharedComment[] }>(`/v1/shared-workspaces/${encodeURIComponent(workspaceId)}/tasks/${taskId}/comments`); }
   addTaskComment(workspaceId: string, taskId: number, expected_revision: number, message: string) { return this.request<{ revision: number; comment: SharedComment }>(`/v1/shared-workspaces/${encodeURIComponent(workspaceId)}/tasks/${taskId}/comments`, { method: "POST", body: JSON.stringify({ expected_revision, message }) }); }
+  sharedAssets(workspaceId: string) { return this.request<SharedAsset[]>(`/v1/shared-workspaces/${encodeURIComponent(workspaceId)}/assets`); }
+  presignAsset(workspaceId: string, hash: string, byteLen: number, contentType: string) { return this.request<PresignedUpload>(`/v1/shared-workspaces/${encodeURIComponent(workspaceId)}/assets/presign`, { method: "POST", body: JSON.stringify({ hash, byte_len: byteLen, content_type: contentType }) }); }
+  confirmAsset(workspaceId: string, hash: string, name?: string) { return this.request<SharedAsset>(`/v1/shared-workspaces/${encodeURIComponent(workspaceId)}/assets/confirm`, { method: "POST", body: JSON.stringify(name ? { hash, name } : { hash }) }); }
+  taskAttachments(workspaceId: string, taskId: number) { return this.request<TaskAttachment[]>(`/v1/shared-workspaces/${encodeURIComponent(workspaceId)}/tasks/${taskId}/attachments`); }
+  attachTaskAsset(workspaceId: string, taskId: number, hash: string, expectedRevision: number) { return this.request<{ revision: number; attachments: TaskAttachment[] }>(`/v1/shared-workspaces/${encodeURIComponent(workspaceId)}/tasks/${taskId}/attachments`, { method: "POST", body: JSON.stringify({ hash, expected_revision: expectedRevision }) }); }
+  detachTaskAsset(workspaceId: string, taskId: number, attachmentId: number, expectedRevision: number) { return this.request<{ revision: number }>(`/v1/shared-workspaces/${encodeURIComponent(workspaceId)}/tasks/${taskId}/attachments/${attachmentId}?expected_revision=${expectedRevision}`, { method: "DELETE" }); }
+  assetDownloadUrl(workspaceId: string, hash: string) { return this.request<{ url: string; name?: string | null }>(`/v1/shared-workspaces/${encodeURIComponent(workspaceId)}/assets/${hash}/download-url`); }
   publicBoardSettings(workspaceId: string) { return this.request<PublicBoardSettings[]>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/public-boards`); }
   savePublicBoardSettings(workspaceId: string, update: PublicBoardUpdate) {
     return this.request<PublicBoardSettings | { published: false }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/public-boards`, { method: "PUT", body: JSON.stringify(update) });

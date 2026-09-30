@@ -101,6 +101,18 @@ the matching object before rendering it.
 - Not implemented: user-initiated object download/open actions, Android cache
   support, browser uploads, and garbage collection.
 
+## Implementation status (2026-09-30)
+
+- The hosted web client (`web/`) now implements rollout step 5 for the browser:
+  the Backstage task editor lists a task's managed attachments with sizes,
+  downloads them through short-lived presigned GET URLs, and removes links with
+  the same revision guard as every shared edit. Uploads hash each file locally
+  (SHA-256), exchange the digest for a presigned PUT, stream bytes straight to
+  object storage with progress reporting, then confirm so the server re-hashes
+  before the manifest accepts it. Digests already in the workspace manifest are
+  linked without re-uploading; viewers get read-only lists.
+- Not implemented: Android cache support and garbage collection.
+
 ## Security and operations
 
 - Access to every object requires membership in that workspace; object hashes
