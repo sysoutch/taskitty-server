@@ -135,7 +135,7 @@ else
   echo "Keeping existing $deploy_dir/.env."
 fi
 
-docker compose up -d --build --remove-orphans
+docker compose up -d --build --no-cache --remove-orphans
 # Verify the web-build stage actually produced files inside the container;
 # a failed npm ci leaves /usr/local/share/global-data-service/web/ empty.
 if ! docker exec app ls /usr/local/share/global-data-service/web/index.html >/dev/null 2>&1; then
