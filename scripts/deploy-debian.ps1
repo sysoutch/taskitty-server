@@ -138,10 +138,11 @@ fi
 docker rmi -f taskitty-global-data-service-app 2>/dev/null || true
 docker compose build --no-cache app
 docker compose up -d --remove-orphans
-# Verify the web-build stage actually produced files inside the container;
-# a failed npm ci leaves /usr/local/share/global-data-service/web/ empty.
-if ! docker exec app ls /usr/local/share/global-data-service/web/index.html >/dev/null 2>&1; then
-  echo "ERROR: web-build stage did not produce index.html — check 'docker compose logs web' for npm errors." >&2
+# Verify the web-build output through the Compose app service. Compose assigns
+# project-prefixed container names, so `docker exec app` cannot address it.
+if ! docker compose exec -T app test -f /usr/local/share/global-data-service/web/index.html; then
+  echo "ERROR: the running app container does not contain web/index.html." >&2
+  docker compose logs --tail=100 app >&2 || true
   exit 1
 fi
 docker compose ps
