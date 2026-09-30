@@ -136,7 +136,8 @@ else
 fi
 
 docker rmi -f taskitty-global-data-service-app 2>/dev/null || true
-docker compose up -d --build --no-cache --remove-orphans
+docker compose build --no-cache app
+docker compose up -d --remove-orphans
 # Verify the web-build stage actually produced files inside the container;
 # a failed npm ci leaves /usr/local/share/global-data-service/web/ empty.
 if ! docker exec app ls /usr/local/share/global-data-service/web/index.html >/dev/null 2>&1; then
