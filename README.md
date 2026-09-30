@@ -99,19 +99,21 @@ hairpin NAT works. This preserves a valid public TLS certificate; exposing a
 second plaintext LAN endpoint would weaken the service and is deliberately not
 configured.
 
-Attachment bytes live in a private MinIO container on the Docker network
-(`http://minio:9000`, `minio-data` volume). Browsers never route attachment
-bytes through the API: the service mints short-lived presigned URLs against the
-public host (`MINIO_PUBLIC_ENDPOINT`, default `s3.taskitty.urage.net`) and
-the browser uploads/downloads directly. Back up `minio-data` together with
+Attachment bytes live in a private MinIO object store that the app reaches at
+`http://taskitty-minio:9000`. Browsers never route attachment bytes through the
+API: the service mints short-lived presigned URLs against the public host
+(`MINIO_PUBLIC_ENDPOINT`, default `s3.taskitty.urage.net`) and the browser
+uploads/downloads directly. Back up the store's data volume together with
 `postgres-data`: a workspace snapshot without its managed attachment objects is
 incomplete. The legacy `taskitty-asset-data` volume remains as a read fallback
 during migration; run the one-shot `migrate-assets-to-minio` command to copy it
 into the bucket (see "Attachment object store" below). Set `TASKITTY_ASSET_ROOT`
 only when deliberately mounting a different legacy directory.
 
-Alternatively, run the object store as its own deployment next to the app so
-attachment bytes survive app redeploys and can be managed on their own schedule:
+The object store runs as its own deployment next to the app so attachment bytes
+survive app redeploys and can be managed on their own schedule. Deploy it before
+the app stack on a fresh host (a freshly generated app `.env` reuses its
+credentials):
 
 ```powershell
 .\taskitty-server\scripts\deploy-minio.ps1
@@ -125,12 +127,11 @@ credentials in `.env` on first run, preserved afterwards), routes the S3 API at
 embedded service, waits for the healthcheck, verifies the credentials against
 the S3 API, and connects the container to Taskitty's private Docker network
 when that deployment exists (internal endpoint `http://taskitty-minio:9000`).
-The console port is never published. While the app stack's embedded `minio`
-service is still running, both serve the same assets host through competing
-Traefik routers; the script prints the exact switch-over steps — stop the
-embedded service, point `MINIO_ENDPOINT`, `MINIO_PUBLIC_ENDPOINT`, and the S3
-keys in the app's `.env` at the standalone store, then remove the embedded
-service from this repository's compose.yaml before the next app deployment.
+The console port is never published. If an older embedded `minio` container from
+a previous deployment is still running on the host, both serve the same assets
+host through competing Traefik routers — stop or remove it and point
+`MINIO_ENDPOINT`, `MINIO_PUBLIC_ENDPOINT`, and the S3 keys in the app's `.env`
+at the standalone store.
 
 ## Browser client and public boards
 

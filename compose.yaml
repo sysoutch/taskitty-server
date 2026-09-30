@@ -6,8 +6,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      minio:
-        condition: service_healthy
       asset-init:
         condition: service_completed_successfully
     volumes:
@@ -48,63 +46,16 @@ services:
       - taskitty-asset-data:/assets
     networks: [private]
 
-  # Private S3-compatible object store for shared-workspace attachment bytes.
-  # The app talks to it over the private network; browsers reach presigned
-  # upload/download URLs through the public s3.* host below. Only the S3
-  # API port is exposed — never the MinIO console (9001).
-  # Upstream minio/minio was archived in Apr 2026 and its Docker Hub images
-  # removed; this pinned community repack of the last official release stands
-  # in. Do not "fix" it back to minio/minio.
-  # The repack runs as the unprivileged 'minio' user and never pre-creates /data,
-  # so a fresh named volume is root-owned and unwritable by it; this one-shot
-  # step needs root for that. MinIO itself stays non-root.
-  minio-data-init:
-    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
-    user: root
-    restart: "no"
-    entrypoint: ["sh", "-c"]
-    command: ["chown -R $(id -u minio):$(id -g minio) /data && chmod 700 /data"]
-    volumes:
-      - minio-data:/data
-    networks: [private]
-
-  minio:
-    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
-    restart: unless-stopped
-    depends_on:
-      minio-data-init:
-        condition: service_completed_successfully
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY in .env}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY in .env}
-    volumes:
-      - minio-data:/data
-    healthcheck:
-      # The repack image ships no mc or curl; busybox wget is present on alpine.
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    labels:
-      traefik.enable: "true"
-      traefik.docker.network: traefik
-      traefik.http.routers.taskitty-assets.rule: Host(`s3.taskitty.urage.net`)
-      traefik.http.routers.taskitty-assets.entrypoints: web-secure
-      traefik.http.routers.taskitty-assets.tls: "true"
-      traefik.http.routers.taskitty-assets.tls.certresolver: default
-      traefik.http.services.taskitty-assets.loadbalancer.server.port: "9000"
-    networks: [private, traefik]
+  # The attachment object store is no longer embedded here. It runs as a
+  # standalone deployment (scripts/deploy-minio.ps1 -> ~/minio) so its data
+  # survives app redeploys; the app reaches it at http://taskitty-minio:9000
+  # after that script connects the container to this project's private network.
 
 volumes:
   postgres-data:
   # Content-addressed shared-workspace attachment bytes. Back this up together
   # with PostgreSQL; it must survive application container replacement.
   taskitty-asset-data:
-  # MinIO object data (the same content-addressed attachment bytes). Back it
-  # up together with postgres-data and the legacy asset volume during the
-  # migration window.
-  minio-data:
 
 networks:
   private:

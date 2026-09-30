@@ -189,19 +189,18 @@ echo "S3 API verified with the credentials in $deploy_dir/.env."
 if docker ps --format '{{.Names}}' | grep -q '^taskitty-global-data-service-minio-'; then
   cat <<WARN
 
-WARNING: the embedded Taskitty MinIO is still running and serves the same
-assets host through its own Traefik router. While both are up, presigned
+WARNING: a leftover embedded Taskitty MinIO is still running and serves the
+same assets host through its own Traefik router. While both are up, presigned
 browser requests may hit either store. To finish the switch-over on this host:
-  1. docker compose -f ~/taskitty-global-data-service/compose.yaml stop minio
+  1. Stop it (its data volume stays behind for migration if needed):
+       docker rm -f <name from: docker ps | grep minio>
+     The next app deployment also removes such orphans automatically.
   2. In ~/taskitty-global-data-service/.env point the app at this store:
        MINIO_ENDPOINT=http://taskitty-minio:9000
        MINIO_PUBLIC_ENDPOINT=https://$assets_host
        MINIO_ACCESS_KEY=<MINIO_ROOT_USER from ~/minio/.env>
        MINIO_SECRET_KEY=<MINIO_ROOT_PASSWORD from ~/minio/.env>
      then restart the app container.
-  3. Remove the embedded "minio" service (and its depends_on entry) from this
-     repository's compose.yaml before the next app deployment, or the embedded
-     router returns with it.
 
 WARN
 fi

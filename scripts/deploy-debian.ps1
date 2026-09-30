@@ -100,8 +100,23 @@ cd "$deploy_dir"
 if [ ! -f .env ]; then
   db_password=$(openssl rand -hex 32)
   jwt_secret=$(openssl rand -hex 48)
-  minio_access_key=$(openssl rand -hex 10)
-  minio_secret_key=$(openssl rand -hex 20)
+  # The object store is a standalone deployment (scripts/deploy-minio.ps1,
+  # ~/minio). Reuse its credentials when present so a fresh app .env works
+  # against the real store; otherwise generate placeholders and warn.
+  minio_access_key=""
+  minio_secret_key=""
+  if [ -f "$HOME/minio/.env" ]; then
+    set -a; . "$HOME/minio/.env"; set +a
+    minio_access_key="${MINIO_ROOT_USER:-}"
+    minio_secret_key="${MINIO_ROOT_PASSWORD:-}"
+  fi
+  if [ -z "$minio_access_key" ] || [ -z "$minio_secret_key" ]; then
+    minio_access_key=$(openssl rand -hex 10)
+    minio_secret_key=$(openssl rand -hex 20)
+    echo "WARNING: no standalone MinIO credentials found in $HOME/minio/.env." >&2
+    echo "         Generated placeholder S3 keys; run scripts/deploy-minio.ps1 and" >&2
+    echo "         set MINIO_ACCESS_KEY/MINIO_SECRET_KEY in .env to its values." >&2
+  fi
   umask 077
   cat > .env <<EOF
 POSTGRES_PASSWORD=$db_password
@@ -109,7 +124,7 @@ DATABASE_URL=postgres://global_data:$db_password@db:5432/global_data
 JWT_SECRET=$jwt_secret
 APP_DOMAIN=$domain
 ALLOWED_ORIGINS=https://$domain
-MINIO_ENDPOINT=http://minio:9000
+MINIO_ENDPOINT=http://taskitty-minio:9000
 MINIO_PUBLIC_ENDPOINT=https://s3.$domain
 MINIO_ACCESS_KEY=$minio_access_key
 MINIO_SECRET_KEY=$minio_secret_key
