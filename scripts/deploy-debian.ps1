@@ -135,6 +135,7 @@ else
   echo "Keeping existing $deploy_dir/.env."
 fi
 
+docker rmi -f taskitty-global-data-service-app 2>/dev/null || true
 docker compose up -d --build --no-cache --remove-orphans
 # Verify the web-build stage actually produced files inside the container;
 # a failed npm ci leaves /usr/local/share/global-data-service/web/ empty.
