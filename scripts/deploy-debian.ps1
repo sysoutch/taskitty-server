@@ -51,7 +51,7 @@ try {
     try {
         # Package the service repository only. This keeps the desktop and Android
         # repositories out of a server deployment after the suite-folder move.
-        & tar.exe --exclude=.env --exclude=target --exclude=web/node_modules --exclude=web/dist --exclude=.git -czf $archive .
+        & tar.exe --exclude=.env --exclude=target --exclude=.git -czf $archive .
         if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE." }
     }
     finally { Pop-Location }
@@ -136,6 +136,12 @@ else
 fi
 
 docker compose up -d --build --remove-orphans
+# Verify the web-build stage actually produced files inside the container;
+# a failed npm ci leaves /usr/local/share/global-data-service/web/ empty.
+if ! docker exec app ls /usr/local/share/global-data-service/web/index.html >/dev/null 2>&1; then
+  echo "ERROR: web-build stage did not produce index.html — check 'docker compose logs web' for npm errors." >&2
+  exit 1
+fi
 docker compose ps
 echo "Deployment complete. Once public DNS for $domain points here, check: https://$domain/health"
 '@
