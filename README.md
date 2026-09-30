@@ -53,7 +53,7 @@ It provides:
 
    For the intended hostname, replace the current `taskitty.urage.net` DNS
    target with an `A` record for `95.179.186.236` (and remove its existing
-   CNAME). Also point an `A`/`AAAA` record for `assets.taskitty.urage.net` at
+   CNAME). Also point an `A`/`AAAA` record for `s3.taskitty.urage.net` at
    the same server: presigned attachment upload/download URLs are served from
    that host, and Traefik needs it to resolve before issuing its certificate.
    Wait for both names to resolve publicly before the first deployment;
@@ -102,7 +102,7 @@ configured.
 Attachment bytes live in a private MinIO container on the Docker network
 (`http://minio:9000`, `minio-data` volume). Browsers never route attachment
 bytes through the API: the service mints short-lived presigned URLs against the
-public host (`MINIO_PUBLIC_ENDPOINT`, default `assets.taskitty.urage.net`) and
+public host (`MINIO_PUBLIC_ENDPOINT`, default `s3.taskitty.urage.net`) and
 the browser uploads/downloads directly. Back up `minio-data` together with
 `postgres-data`: a workspace snapshot without its managed attachment objects is
 incomplete. The legacy `taskitty-asset-data` volume remains as a read fallback
@@ -121,7 +121,7 @@ attachment bytes survive app redeploys and can be managed on their own schedule:
 
 It creates `~/minio` with a single-container Compose project (fresh random root
 credentials in `.env` on first run, preserved afterwards), routes the S3 API at
-`assets.<domain>` through the host's Traefik proxy with the same labels as the
+`s3.<domain>` through the host's Traefik proxy with the same labels as the
 embedded service, waits for the healthcheck, verifies the credentials against
 the S3 API, and connects the container to Taskitty's private Docker network
 when that deployment exists (internal endpoint `http://taskitty-minio:9000`).

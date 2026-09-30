@@ -50,7 +50,7 @@ services:
 
   # Private S3-compatible object store for shared-workspace attachment bytes.
   # The app talks to it over the private network; browsers reach presigned
-  # upload/download URLs through the public assets.* host below. Only the S3
+  # upload/download URLs through the public s3.* host below. Only the S3
   # API port is exposed — never the MinIO console (9001).
   minio:
     image: minio/minio:latest
@@ -69,7 +69,7 @@ services:
     labels:
       traefik.enable: "true"
       traefik.docker.network: traefik
-      traefik.http.routers.taskitty-assets.rule: Host(`assets.taskitty.urage.net`)
+      traefik.http.routers.taskitty-assets.rule: Host(`s3.taskitty.urage.net`)
       traefik.http.routers.taskitty-assets.entrypoints: web-secure
       traefik.http.routers.taskitty-assets.tls: "true"
       traefik.http.routers.taskitty-assets.tls.certresolver: default

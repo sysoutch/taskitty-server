@@ -110,7 +110,7 @@ JWT_SECRET=$jwt_secret
 APP_DOMAIN=$domain
 ALLOWED_ORIGINS=https://$domain
 MINIO_ENDPOINT=http://minio:9000
-MINIO_PUBLIC_ENDPOINT=https://assets.$domain
+MINIO_PUBLIC_ENDPOINT=https://s3.$domain
 MINIO_ACCESS_KEY=$minio_access_key
 MINIO_SECRET_KEY=$minio_secret_key
 RUST_LOG=global_data_service=info,tower_http=info

@@ -83,7 +83,7 @@ pub struct ObjectStoreConfig {
     /// Server-to-MinIO endpoint on the private network (e.g. `http://minio:9000`).
     pub internal_endpoint: String,
     /// Browser-reachable base URL used to mint presigned URLs
-    /// (e.g. `https://assets.taskitty.urage.net`).
+    /// (e.g. `https://s3.taskitty.urage.net`).
     pub public_endpoint: String,
     pub access_key: String,
     pub secret_key: String,

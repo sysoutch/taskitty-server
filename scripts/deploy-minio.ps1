@@ -9,7 +9,7 @@ param(
     [string]$SshUser,
 
     # Public app domain. The object store's S3 API is routed by Traefik at
-    # assets.<Domain>, the same host the embedded minio service uses.
+    # s3.<Domain>, the same host the embedded minio service uses.
     [string]$Domain = "taskitty.urage.net",
 
     # Optional path to the private key passed to OpenSSH.
@@ -40,7 +40,7 @@ if ($SshUser -notmatch '^[a-zA-Z_][a-zA-Z0-9_-]*$') {
 
 Require-Command "ssh.exe"
 
-$assetsHost = "assets." + $Domain.ToLowerInvariant()
+$assetsHost = "s3." + $Domain.ToLowerInvariant()
 $target = "$SshUser@$ServerHost"
 
 if ($WhatIf) {
