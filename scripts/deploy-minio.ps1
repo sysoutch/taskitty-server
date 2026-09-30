@@ -99,10 +99,12 @@ cat > compose.yaml <<'EOF'
 # removed, so this pinned community repack of the last official release stands
 # in. Do not "fix" it back to minio/minio (see alpine-docker/minio on GitHub).
 services:
-  # The repack runs as a non-root user and never pre-creates /data, so a fresh
-  # named volume would be root-owned and unwritable; fix ownership once first.
+  # The repack runs as the unprivileged 'minio' user and never pre-creates /data,
+  # so a fresh named volume is root-owned and unwritable by it. Fix ownership
+  # once first; this one-shot step needs root for that, MinIO itself stays non-root.
   data-init:
     image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
+    user: root
     entrypoint: ["sh", "-c"]
     command: ["chown -R $(id -u minio):$(id -g minio) /data && chmod 700 /data"]
     volumes: [minio-data:/data]

@@ -55,8 +55,12 @@ services:
   # Upstream minio/minio was archived in Apr 2026 and its Docker Hub images
   # removed; this pinned community repack of the last official release stands
   # in. Do not "fix" it back to minio/minio.
+  # The repack runs as the unprivileged 'minio' user and never pre-creates /data,
+  # so a fresh named volume is root-owned and unwritable by it; this one-shot
+  # step needs root for that. MinIO itself stays non-root.
   minio-data-init:
     image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
+    user: root
     restart: "no"
     entrypoint: ["sh", "-c"]
     command: ["chown -R $(id -u minio):$(id -g minio) /data && chmod 700 /data"]
