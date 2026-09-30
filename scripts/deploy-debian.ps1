@@ -133,7 +133,8 @@ EOF
   echo "Created $deploy_dir/.env with fresh server-side secrets."
 else
   echo "Keeping existing $deploy_dir/.env."
-docker rmi -f taskitty-global-data-service-app 2>/dev/null || true
+fi
+
 docker rmi -f taskitty-global-data-service-app 2>/dev/null || true
 docker compose build --no-cache app
 docker compose up -d --remove-orphans
