@@ -110,6 +110,28 @@ during migration; run the one-shot `migrate-assets-to-minio` command to copy it
 into the bucket (see "Attachment object store" below). Set `TASKITTY_ASSET_ROOT`
 only when deliberately mounting a different legacy directory.
 
+Alternatively, run the object store as its own deployment next to the app so
+attachment bytes survive app redeploys and can be managed on their own schedule:
+
+```powershell
+.\taskitty-server\scripts\deploy-minio.ps1
+# A different storage host or assets name:
+.\taskitty-server\scripts\deploy-minio.ps1 -ServerHost 203.0.113.10 -SshUser deploy -Domain app.example.com
+```
+
+It creates `~/minio` with a single-container Compose project (fresh random root
+credentials in `.env` on first run, preserved afterwards), routes the S3 API at
+`assets.<domain>` through the host's Traefik proxy with the same labels as the
+embedded service, waits for the healthcheck, verifies the credentials against
+the S3 API, and connects the container to Taskitty's private Docker network
+when that deployment exists (internal endpoint `http://taskitty-minio:9000`).
+The console port is never published. While the app stack's embedded `minio`
+service is still running, both serve the same assets host through competing
+Traefik routers; the script prints the exact switch-over steps — stop the
+embedded service, point `MINIO_ENDPOINT`, `MINIO_PUBLIC_ENDPOINT`, and the S3
+keys in the app's `.env` at the standalone store, then remove the embedded
+service from this repository's compose.yaml before the next app deployment.
+
 ## Browser client and public boards
 
 Open `https://taskitty.urage.net/` for Taskitty's public welcome page and board
