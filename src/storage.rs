@@ -15,7 +15,7 @@ use aws_sdk_s3::{
     error::SdkError,
     presigning::PresigningConfig,
     primitives::ByteStream,
-    types::{CorsConfiguration, CorsRule, Delete, ObjectIdentifier},
+    types::{Delete, ObjectIdentifier},
 };
 use aws_types::region::Region;
 use sqlx::PgPool;
@@ -169,9 +169,9 @@ impl ObjectStore {
         format!("staging/{upload_id}/{hash}")
     }
 
-    /// Creates the private bucket on first start and installs a CORS rule so
-    /// browsers from `ALLOWED_ORIGINS` can use presigned PUT/GET directly.
-    pub async fn ensure_bucket(&self, allowed_origins: &[String]) -> Result<(), ObjectError> {
+    /// Creates the private bucket on first start. MinIO configures CORS
+    /// server-wide; its S3-compatible endpoint does not implement PutBucketCors.
+    pub async fn ensure_bucket(&self) -> Result<(), ObjectError> {
         match self.internal.create_bucket().bucket(self.bucket.as_str()).send().await {
             Ok(_) => {}
             Err(error) => {
@@ -180,33 +180,6 @@ impl ObjectStore {
                 }
             }
         }
-        if allowed_origins.is_empty() {
-            return Ok(());
-        }
-        let mut rule = CorsRule::builder();
-        for origin in allowed_origins {
-            rule = rule.allowed_origins(origin.clone());
-        }
-        let rule = rule
-            .allowed_methods("GET")
-            .allowed_methods("PUT")
-            .allowed_methods("HEAD")
-            .allowed_headers("*")
-            .expose_headers("ETag")
-            .max_age_seconds(3600)
-            .build()
-            .map_err(|error| ObjectError::Failed(error.to_string()))?;
-        let configuration = CorsConfiguration::builder()
-            .cors_rules(rule)
-            .build()
-            .map_err(|error| ObjectError::Failed(error.to_string()))?;
-        self.internal
-            .put_bucket_cors()
-            .bucket(self.bucket.as_str())
-            .cors_configuration(configuration)
-            .send()
-            .await
-            .map_err(classify)?;
         Ok(())
     }
 
@@ -412,7 +385,7 @@ pub async fn run_asset_migration(
     db: &PgPool,
     legacy_root: &std::path::Path,
 ) -> Result<(), String> {
-    store.ensure_bucket(&[]).await.map_err(|error| error.to_string())?;
+    store.ensure_bucket().await.map_err(|error| error.to_string())?;
     let mut migrated = 0i64;
     let mut existing = 0i64;
     let mut failed = 0i64;

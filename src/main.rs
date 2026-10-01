@@ -143,13 +143,6 @@ async fn main() {
         .split(',')
         .filter_map(|s| s.trim().parse().ok())
         .collect();
-    // The bucket CORS rule needs the same origin list as strings; derive it here
-    // because `origins` is moved into the HTTP CORS layer below.
-    let cors_origins: Vec<String> = origins
-        .iter()
-        .filter_map(|origin| origin.to_str().ok())
-        .map(String::from)
-        .collect();
     let cors = CorsLayer::new()
         .allow_methods([
             Method::GET,
@@ -188,7 +181,7 @@ async fn main() {
         .expect("MinIO configuration is required (MINIO_ENDPOINT, MINIO_PUBLIC_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY)");
     let object_store = storage::ObjectStore::new(&object_store_config);
     object_store
-        .ensure_bucket(&cors_origins)
+        .ensure_bucket()
         .await
         .expect("could not prepare MinIO bucket");
 

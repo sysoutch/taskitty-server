@@ -330,9 +330,9 @@ minted against the public endpoint — credentials never leave the server.
 Configuration (see `.env.example`): `MINIO_ENDPOINT`, `MINIO_PUBLIC_ENDPOINT`,
 `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY` are required; `MINIO_REGION` and
 `MINIO_BUCKET` default to `us-east-1` and `taskitty-attachments`. The public
-host must resolve publicly with a valid TLS certificate, and the app origins in
-`ALLOWED_ORIGINS` drive the bucket's CORS rule so presigned browser access is
-allowed.
+host must resolve publicly with a valid TLS certificate. The standalone MinIO
+deployment sets `MINIO_API_CORS_ALLOW_ORIGIN` to the app's HTTPS origin; MinIO
+applies CORS server-wide and does not implement the S3 `PutBucketCors` call.
 
 Maintenance commands (run against the service container):
 

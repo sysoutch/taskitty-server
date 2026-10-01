@@ -55,8 +55,8 @@ if ($IdentityFile) {
 }
 
 # Everything is generated on the server, so no archive transfer is needed. The
-# payload carries one placeholder (__ASSETS_HOST__) and travels base64-encoded
-# so PowerShell quoting cannot corrupt it.
+# payload carries the app and assets hosts as placeholders and travels
+# base64-encoded so PowerShell quoting cannot corrupt them.
 $remoteScript = @'
 set -eu
 # Standalone MinIO object store next to the Taskitty deployment. It lives in
@@ -93,7 +93,7 @@ fi
 
 # Refreshed on every run so label and image updates ship with the script. The
 # quoted heredoc keeps ${...} and backticks literal; PowerShell already filled
-# in __ASSETS_HOST__ above.
+# in the host placeholders above.
 cat > compose.yaml <<'EOF'
 # Upstream minio/minio was archived in Apr 2026 and its Docker Hub images were
 # removed, so this pinned community repack of the last official release stands
@@ -122,6 +122,7 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+      MINIO_API_CORS_ALLOW_ORIGIN: __APP_ORIGIN__
     volumes:
       - minio-data:/data
     healthcheck:
@@ -213,7 +214,7 @@ echo "  Credentials     : $deploy_dir/.env"
 echo "Next: make sure DNS for $assets_host resolves publicly so Traefik can issue its certificate."
 '@
 
-$remoteScript = $remoteScript.Replace("__ASSETS_HOST__", $assetsHost).Replace("`r`n", "`n").TrimEnd([char]13)
+$remoteScript = $remoteScript.Replace("__ASSETS_HOST__", $assetsHost).Replace("__APP_ORIGIN__", "https://" + $Domain.ToLowerInvariant()).Replace("`r`n", "`n").TrimEnd([char]13)
 # Bash treats CRLF within control lines as syntax, so force the transmitted
 # payload to Unix newlines even when this PowerShell file is edited on Windows.
 $encodedScript = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($remoteScript))
