@@ -145,9 +145,11 @@ impl ObjectStore {
                     config.secret_key.as_str(),
                     None::<String>,
                 ))
-                // A custom endpoint makes the SDK address objects in path
-                // style (`/bucket/key`), which is what MinIO expects.
+                // MinIO expects path-style requests (`/bucket/key`). Without
+                // this, S3 may prepend the bucket to the hostname, which
+                // breaks Docker DNS names and MinIO's public endpoint.
                 .endpoint_url(endpoint)
+                .force_path_style(true)
                 .build();
             Client::from_conf(conf)
         };

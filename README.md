@@ -333,6 +333,10 @@ Configuration (see `.env.example`): `MINIO_ENDPOINT`, `MINIO_PUBLIC_ENDPOINT`,
 host must resolve publicly with a valid TLS certificate. The standalone MinIO
 deployment sets `MINIO_API_CORS_ALLOW_ORIGIN` to the app's HTTPS origin; MinIO
 applies CORS server-wide and does not implement the S3 `PutBucketCors` call.
+The S3 client uses path-style addressing (`<endpoint>/<bucket>/<key>`) for both
+the private MinIO endpoint and browser-facing presigned URLs. This keeps the
+bucket out of the hostname, which is required for Docker DNS and the configured
+MinIO host.
 
 Maintenance commands (run against the service container):
 
