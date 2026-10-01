@@ -88,6 +88,11 @@ It provides:
    curl.exe -sS -o NUL -w "%{http_code}" https://taskitty.urage.net/v1/shared-workspaces/00000000-0000-0000-0000-000000000000/boards
    ```
 
+The health endpoint confirms the API is responding, but it does not test object
+storage. For the incident findings and S3 checks, see
+[Debian deployment findings](docs/debian-minio-findings.md). A longer setup
+walkthrough is available as a [blog draft](blog/deploying-taskitty-server-on-debian.md).
+
 The Compose file attaches only the `app` container to the existing external
 Docker network named `traefik`. Its labels use the host's known `web-secure`
 entrypoint and `default` certificate resolver. Matrix containers, databases,
@@ -337,6 +342,10 @@ The S3 client uses path-style addressing (`<endpoint>/<bucket>/<key>`) for both
 the private MinIO endpoint and browser-facing presigned URLs. This keeps the
 bucket out of the hostname, which is required for Docker DNS and the configured
 MinIO host.
+
+To verify bucket access and run a temporary put/get/delete round trip, use the
+commands in [Debian deployment findings](docs/debian-minio-findings.md). A
+successful `/health` response alone does not prove S3 is reachable.
 
 Maintenance commands (run against the service container):
 
