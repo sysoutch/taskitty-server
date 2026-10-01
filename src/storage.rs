@@ -61,12 +61,13 @@ where
 /// (ours or another account's), which is fine for idempotent startup.
 fn classify_create_bucket<E>(error: SdkError<E>) -> Option<ObjectError>
 where
-    SdkError<E>: Into<aws_sdk_s3::Error>,
+    SdkError<E>: Into<aws_sdk_s3::Error> + std::fmt::Debug,
 {
+    let details = format!("{error:?}");
     let error: aws_sdk_s3::Error = error.into();
     match &error {
         aws_sdk_s3::Error::BucketAlreadyExists(_) | aws_sdk_s3::Error::BucketAlreadyOwnedByYou(_) => None,
-        _ => Some(ObjectError::Failed(error.to_string())),
+        _ => Some(ObjectError::Failed(details)),
     }
 }
 
@@ -172,13 +173,40 @@ impl ObjectStore {
     /// Creates the private bucket on first start. MinIO configures CORS
     /// server-wide; its S3-compatible endpoint does not implement PutBucketCors.
     pub async fn ensure_bucket(&self) -> Result<(), ObjectError> {
-        match self.internal.create_bucket().bucket(self.bucket.as_str()).send().await {
-            Ok(_) => {}
-            Err(error) => {
-                if let Some(failure) = classify_create_bucket(error) {
-                    return Err(failure);
-                }
+        let head_error = match self
+            .internal
+            .head_bucket()
+            .bucket(self.bucket.as_str())
+            .send()
+            .await
+        {
+            Ok(_) => return Ok(()),
+            Err(error) => format!("{error:?}"),
+        };
+        if let Err(error) = self
+            .internal
+            .create_bucket()
+            .bucket(self.bucket.as_str())
+            .send()
+            .await
+        {
+            if let Some(failure) = classify_create_bucket(error) {
+                return Err(ObjectError::Failed(format!(
+                    "bucket {:?}: HEAD failed ({head_error}); create failed ({failure})",
+                    self.bucket
+                )));
             }
+            self.internal
+                .head_bucket()
+                .bucket(self.bucket.as_str())
+                .send()
+                .await
+                .map_err(|error| {
+                    ObjectError::Failed(format!(
+                        "bucket {:?} already exists but HEAD verification failed: {error:?}",
+                        self.bucket
+                    ))
+                })?;
         }
         Ok(())
     }
