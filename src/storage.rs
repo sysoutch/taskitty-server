@@ -137,6 +137,7 @@ impl ObjectStore {
     pub fn new(config: &ObjectStoreConfig) -> Arc<Self> {
         let build = |endpoint: &str| {
             let conf = aws_sdk_s3::Config::builder()
+                .behavior_version_latest()
                 .region(Region::new(config.region.clone()))
                 .credentials_provider(Credentials::from_keys(
                     config.access_key.as_str(),
