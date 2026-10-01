@@ -138,8 +138,13 @@ fi
 docker rmi -f taskitty-global-data-service-app 2>/dev/null || true
 docker compose build --no-cache app
 docker compose up -d --remove-orphans
-# Verify the web-build output through the Compose app service. Compose assigns
-# project-prefixed container names, so `docker exec app` cannot address it.
+# Check service startup separately from the static web output. Compose assigns
+# project-prefixed container names, so use the Compose service for both checks.
+if [ -z "$(docker compose ps --status running -q app)" ]; then
+  echo "ERROR: the app service did not stay running after startup." >&2
+  docker compose logs --tail=100 app >&2 || true
+  exit 1
+fi
 if ! docker compose exec -T app test -f /usr/local/share/global-data-service/web/index.html; then
   echo "ERROR: the running app container does not contain web/index.html." >&2
   docker compose logs --tail=100 app >&2 || true

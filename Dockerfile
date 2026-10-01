@@ -16,7 +16,10 @@ COPY migrations ./migrations
 RUN cargo build --release
 
 FROM debian:bookworm-slim
-RUN useradd --system --uid 10001 --create-home app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home app
 COPY --from=build /app/target/release/global-data-service /usr/local/bin/global-data-service
 COPY --from=web-build /web/dist /usr/local/share/global-data-service/web
 USER app
