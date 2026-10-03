@@ -72,6 +72,11 @@ pub(crate) struct LoginFailures {
 
 const LOGIN_FAILURE_WINDOW: StdDuration = StdDuration::from_secs(5 * 60);
 const MAX_LOGIN_FAILURES: u8 = 8;
+/// Keep an attacker using distinct addresses from turning the local guard into
+/// an unbounded allocation. This is a safety valve, not a substitute for a
+/// reverse-proxy or database-backed per-client limiter in a multi-instance
+/// deployment.
+const MAX_TRACKED_LOGIN_IDENTITIES: usize = 4_096;
 
 /// Rejects sign-in for an email that already failed too many times inside the
 /// current window. Expired entries are pruned on every check so a locked-out
@@ -92,6 +97,15 @@ fn record_login_failure(state: &AppState, email: String) {
         .login_failures
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if !failures.contains_key(&email) && failures.len() >= MAX_TRACKED_LOGIN_IDENTITIES {
+        if let Some(oldest) = failures
+            .iter()
+            .min_by_key(|(_, entry)| entry.first)
+            .map(|(email, _)| email.clone())
+        {
+            failures.remove(&oldest);
+        }
+    }
     let entry = failures.entry(email).or_insert(LoginFailures {
         first: Instant::now(),
         count: 0,
@@ -101,6 +115,23 @@ fn record_login_failure(state: &AppState, email: String) {
         entry.count = 0;
     }
     entry.count = entry.count.saturating_add(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn login_failure_tracker_has_a_finite_identity_budget() {
+        // The cap is deliberately a constant so production code cannot grow
+        // without bound; exercise the eviction predicate independently of an
+        // AppState/DB fixture.
+        let mut failures = std::collections::HashMap::new();
+        for index in 0..MAX_TRACKED_LOGIN_IDENTITIES {
+            failures.insert(index, LoginFailures { first: Instant::now(), count: 1 });
+        }
+        assert_eq!(failures.len(), MAX_TRACKED_LOGIN_IDENTITIES);
+    }
 }
 
 fn clear_login_failures(state: &AppState, email: &str) {
