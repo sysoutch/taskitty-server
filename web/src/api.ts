@@ -18,6 +18,9 @@ export type PublicBoardUpdate = Omit<PublicBoardSettings, "public_id" | "workspa
 export type SharedAsset = { sha256: string; byte_len: number; name?: string | null };
 export type TaskAttachment = { attachment_id: number; name: string; hash: string; byte_len: number | null };
 export type PresignedUpload = { upload_url: string; hash: string; byte_len: number };
+export class RateLimitError extends Error {
+  constructor(public readonly retryAfterSeconds: number) { super(`The service is busy. Wait ${retryAfterSeconds} seconds before retrying.`); }
+}
 export class ServiceApi {
   constructor(private readonly token: () => string | null) {}
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -25,6 +28,10 @@ export class ServiceApi {
     const token = this.token(); if (token) headers.set("authorization", "Bearer " + token);
     const response = await fetch(path, { ...init, headers }); const text = await response.text();
     const body: unknown = text ? JSON.parse(text) : {};
+    if (response.status === 429) {
+      const retryAfterSeconds = Math.max(1, Number(response.headers.get("retry-after")) || 60);
+      throw new RateLimitError(retryAfterSeconds);
+    }
     if (!response.ok) throw new Error(typeof body === "object" && body && "error" in body ? String(body.error) : "Request failed (" + response.status + ")");
     return body as T;
   }
