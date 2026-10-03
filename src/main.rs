@@ -8,8 +8,10 @@ use std::{env, net::SocketAddr, path::PathBuf, sync::Arc};
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, State},
+    extract::{DefaultBodyLimit, Request, State},
     http::{HeaderValue, Method, header},
+    middleware::Next,
+    response::IntoResponse,
     routing::{delete, get, get_service, post, put},
 };
 use serde::Serialize;
@@ -69,6 +71,35 @@ async fn public_settings(State(state): State<AppState>) -> Json<PublicSettings> 
     Json(PublicSettings {
         registration_enabled: state.registration_enabled,
     })
+}
+
+/// Authenticated routes already validate the JWT signature in their handler.
+/// This shared middleware additionally checks the persisted session version so
+/// a password reset revokes every older token across all service replicas.
+async fn session_version_middleware(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> axum::response::Response {
+    if request.headers().get(header::AUTHORIZATION).is_none() {
+        return next.run(request).await;
+    }
+    let claims = match auth::authenticated(request.headers(), &state.jwt_secret) {
+        Ok(claims) => claims,
+        Err(error) => return error.into_response(),
+    };
+    let version: Option<i64> = match sqlx::query_scalar("SELECT session_version FROM app_user WHERE id=$1")
+        .bind(claims.sub)
+        .fetch_optional(&state.db)
+        .await
+    {
+        Ok(version) => version,
+        Err(_) => return error::ApiError(axum::http::StatusCode::INTERNAL_SERVER_ERROR, "could not validate session".into()).into_response(),
+    };
+    if version != Some(claims.session_version) {
+        return error::ApiError(axum::http::StatusCode::UNAUTHORIZED, "invalid or expired bearer token".into()).into_response();
+    }
+    next.run(request).await
 }
 
 #[tokio::main]
@@ -324,6 +355,7 @@ async fn main() {
             put(workspaces::members::change_workspace_member_role)
                 .delete(workspaces::members::remove_workspace_member),
         )
+        .layer(axum::middleware::from_fn_with_state(state.clone(), session_version_middleware))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(state);

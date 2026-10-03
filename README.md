@@ -30,6 +30,8 @@ It provides:
 - standard `429` responses with `Retry-After` so browser, desktop, and Android
   clients can preserve queued writes and tell users when to retry;
 - 12-hour signed bearer tokens;
+- password resets revoke existing bearer tokens through a persisted session
+  version check on every authenticated request;
 - owner-isolated JSON documents (`collection` + `data`), suitable as a neutral
   foundation until the actual application domain is defined;
 - PostgreSQL migrations and persistent database storage;

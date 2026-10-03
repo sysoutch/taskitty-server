@@ -19,14 +19,16 @@ use crate::error::{ApiError, ApiResult, bad};
 pub(crate) struct Claims {
     pub sub: Uuid,
     pub role: String,
+    /// Incremented on password reset to revoke all older bearer tokens.
+    pub session_version: i64,
     pub exp: usize,
 }
 
-fn token_for(id: Uuid, role: String, secret: &str) -> ApiResult<String> {
+fn token_for(id: Uuid, role: String, session_version: i64, secret: &str) -> ApiResult<String> {
     let exp = (Utc::now() + Duration::hours(12)).timestamp() as usize;
     encode(
         &Header::default(),
-        &Claims { sub: id, role, exp },
+        &Claims { sub: id, role, session_version, exp },
         &EncodingKey::from_secret(secret.as_bytes()),
     )
     .map_err(|_| {
@@ -125,4 +127,21 @@ fn password_hash(password: &str) -> ApiResult<String> {
             )
         })
         .map(|hash| hash.serialize().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokens_carry_the_persisted_session_version() {
+        let secret = "a session-test secret that exceeds thirty-two bytes";
+        let id = Uuid::new_v4();
+        let token = token_for(id, "member".into(), 7, secret).unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(header::AUTHORIZATION, format!("Bearer {token}").parse().unwrap());
+        let claims = authenticated(&headers, secret).unwrap();
+        assert_eq!(claims.sub, id);
+        assert_eq!(claims.session_version, 7);
+    }
 }

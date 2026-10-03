@@ -58,7 +58,7 @@ pub(crate) async fn register(
         Ok(_) => Ok((
             StatusCode::CREATED,
             Json(TokenResponse {
-                token: token_for(id, "member".into(), &state.jwt_secret)?,
+                token: token_for(id, "member".into(), 0, &state.jwt_secret)?,
             }),
         )),
         Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Err(ApiError(
@@ -86,8 +86,8 @@ pub(crate) async fn login(
             "too many failed sign-in attempts; try again in a few minutes".into(),
         ));
     }
-    let row: Option<(Uuid, String, String)> =
-        sqlx::query_as("SELECT id,password_hash,role FROM app_user WHERE email=lower($1)")
+    let row: Option<(Uuid, String, String, i64)> =
+        sqlx::query_as("SELECT id,password_hash,role,session_version FROM app_user WHERE email=lower($1)")
             .bind(&email)
             .fetch_optional(&state.db)
             .await
@@ -97,7 +97,7 @@ pub(crate) async fn login(
                     "could not load user".into(),
                 )
             })?;
-    let Some((id, hash, role)) = row else {
+    let Some((id, hash, role, session_version)) = row else {
         record_login_failure(&state, &email).await?;
         return Err(ApiError(
             StatusCode::UNAUTHORIZED,
@@ -122,7 +122,7 @@ pub(crate) async fn login(
     }
     clear_login_failures(&state, &email).await?;
     Ok(Json(TokenResponse {
-        token: token_for(id, role, &state.jwt_secret)?,
+        token: token_for(id, role, session_version, &state.jwt_secret)?,
     }))
 }
 
@@ -136,7 +136,7 @@ pub(crate) async fn reset_password_from_stdin(db: &PgPool, email: &str) -> Resul
     let password = password.trim_end_matches(['\r', '\n']);
     validate_credentials(email, password).map_err(|error| error.1)?;
     let hash = password_hash(password).map_err(|error| error.1)?;
-    let changed = sqlx::query("UPDATE app_user SET password_hash=$1 WHERE email=lower($2)")
+    let changed = sqlx::query("UPDATE app_user SET password_hash=$1,session_version=session_version+1 WHERE email=lower($2)")
         .bind(hash)
         .bind(email.trim())
         .execute(db)
