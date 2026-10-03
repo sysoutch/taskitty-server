@@ -4,13 +4,7 @@
 //! plus the `/` link-preview page) and `workspaces` (lifecycle, sharing,
 //! uploads, attachments).
 
-use std::{
-    collections::HashMap,
-    env,
-    net::SocketAddr,
-    path::PathBuf,
-    sync::{Arc, Mutex},
-};
+use std::{env, net::SocketAddr, path::PathBuf, sync::Arc};
 
 use axum::{
     Json, Router,
@@ -53,7 +47,6 @@ const MAX_SHARED_ASSET_BYTES: usize = 50 * 1024 * 1024;
 struct AppState {
     db: PgPool,
     jwt_secret: Arc<String>,
-    login_failures: Arc<Mutex<HashMap<String, auth::LoginFailures>>>,
     /// Legacy filesystem root. Kept only as a read fallback for objects not yet
     /// migrated into MinIO; new writes always go to the object store.
     asset_root: Arc<PathBuf>,
@@ -188,7 +181,6 @@ async fn main() {
     let state = AppState {
         db,
         jwt_secret: Arc::new(jwt_secret),
-        login_failures: Arc::new(Mutex::new(HashMap::new())),
         asset_root: Arc::new(asset_root),
         object_store,
         registration_enabled,

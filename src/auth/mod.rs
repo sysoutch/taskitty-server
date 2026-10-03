@@ -2,8 +2,6 @@
 
 pub mod accounts;
 
-use std::time::{Duration as StdDuration, Instant};
-
 use argon2::{
     Argon2,
     password_hash::{PasswordHasher, SaltString, rand_core::OsRng},
@@ -62,84 +60,45 @@ pub(crate) fn authenticated(headers: &HeaderMap, secret: &str) -> ApiResult<Clai
     })
 }
 
-/// One rate-limiting entry: when the window started and how many failures it
-/// has collected. Entries are dropped once they age out of the window. The
-/// struct is visible to the crate root because `AppState` owns its map.
-pub(crate) struct LoginFailures {
-    first: Instant,
-    count: u8,
-}
-
-const LOGIN_FAILURE_WINDOW: StdDuration = StdDuration::from_secs(5 * 60);
 const MAX_LOGIN_FAILURES: u8 = 8;
-/// Keep an attacker using distinct addresses from turning the local guard into
-/// an unbounded allocation. This is a safety valve, not a substitute for a
-/// reverse-proxy or database-backed per-client limiter in a multi-instance
-/// deployment.
-const MAX_TRACKED_LOGIN_IDENTITIES: usize = 4_096;
-
-/// Rejects sign-in for an email that already failed too many times inside the
-/// current window. Expired entries are pruned on every check so a locked-out
-/// account recovers without any background task.
-fn login_allowed(state: &AppState, email: &str) -> bool {
-    let mut failures = state
-        .login_failures
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    failures.retain(|_, entry| entry.first.elapsed() < LOGIN_FAILURE_WINDOW);
-    failures
-        .get(email)
-        .is_none_or(|entry| entry.count < MAX_LOGIN_FAILURES)
+/// Login throttling is persisted so concurrent service instances enforce one
+/// limit. It is keyed by normalized account identity rather than an untrusted
+/// forwarding header: the proxy must implement any IP-level policy itself.
+async fn login_allowed(state: &AppState, email: &str) -> ApiResult<bool> {
+    let allowed: Option<bool> = sqlx::query_scalar(
+        "SELECT failures < $2 OR window_started <= now() - interval '5 minutes' FROM login_failure WHERE email=$1",
+    )
+    .bind(email)
+    .bind(i16::from(MAX_LOGIN_FAILURES))
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not check sign-in limit".into()))?;
+    Ok(allowed.unwrap_or(true))
 }
 
-fn record_login_failure(state: &AppState, email: String) {
-    let mut failures = state
-        .login_failures
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if !failures.contains_key(&email) && failures.len() >= MAX_TRACKED_LOGIN_IDENTITIES {
-        if let Some(oldest) = failures
-            .iter()
-            .min_by_key(|(_, entry)| entry.first)
-            .map(|(email, _)| email.clone())
-        {
-            failures.remove(&oldest);
-        }
-    }
-    let entry = failures.entry(email).or_insert(LoginFailures {
-        first: Instant::now(),
-        count: 0,
-    });
-    if entry.first.elapsed() >= LOGIN_FAILURE_WINDOW {
-        entry.first = Instant::now();
-        entry.count = 0;
-    }
-    entry.count = entry.count.saturating_add(1);
+async fn record_login_failure(state: &AppState, email: &str) -> ApiResult<()> {
+    sqlx::query(
+        "INSERT INTO login_failure (email, window_started, failures, updated_at) \
+         SELECT $1, now(), 1, now() WHERE EXISTS (SELECT 1 FROM app_user WHERE email=$1) \
+         ON CONFLICT (email) DO UPDATE SET \
+           failures=CASE WHEN login_failure.window_started <= now() - interval '5 minutes' THEN 1 ELSE login_failure.failures + 1 END, \
+           window_started=CASE WHEN login_failure.window_started <= now() - interval '5 minutes' THEN now() ELSE login_failure.window_started END, \
+           updated_at=now()",
+    )
+    .bind(email)
+    .execute(&state.db)
+    .await
+    .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not record sign-in failure".into()))?;
+    Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn login_failure_tracker_has_a_finite_identity_budget() {
-        // The cap is deliberately a constant so production code cannot grow
-        // without bound; exercise the eviction predicate independently of an
-        // AppState/DB fixture.
-        let mut failures = std::collections::HashMap::new();
-        for index in 0..MAX_TRACKED_LOGIN_IDENTITIES {
-            failures.insert(index, LoginFailures { first: Instant::now(), count: 1 });
-        }
-        assert_eq!(failures.len(), MAX_TRACKED_LOGIN_IDENTITIES);
-    }
-}
-
-fn clear_login_failures(state: &AppState, email: &str) {
-    state
-        .login_failures
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remove(email);
+async fn clear_login_failures(state: &AppState, email: &str) -> ApiResult<()> {
+    sqlx::query("DELETE FROM login_failure WHERE email=$1")
+        .bind(email)
+        .execute(&state.db)
+        .await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not clear sign-in failures".into()))?;
+    Ok(())
 }
 
 /// Shared credential policy for registration and the maintenance password

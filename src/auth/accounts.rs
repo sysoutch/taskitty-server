@@ -80,7 +80,7 @@ pub(crate) async fn login(
     Json(input): Json<Login>,
 ) -> ApiResult<Json<TokenResponse>> {
     let email = input.email.trim().to_ascii_lowercase();
-    if !login_allowed(&state, &email) {
+    if !login_allowed(&state, &email).await? {
         return Err(ApiError(
             StatusCode::TOO_MANY_REQUESTS,
             "too many failed sign-in attempts; try again in a few minutes".into(),
@@ -98,7 +98,7 @@ pub(crate) async fn login(
                 )
             })?;
     let Some((id, hash, role)) = row else {
-        record_login_failure(&state, email);
+        record_login_failure(&state, &email).await?;
         return Err(ApiError(
             StatusCode::UNAUTHORIZED,
             "invalid email or password".into(),
@@ -114,13 +114,13 @@ pub(crate) async fn login(
         .verify_password(input.password.as_bytes(), &parsed)
         .is_err()
     {
-        record_login_failure(&state, email);
+        record_login_failure(&state, &email).await?;
         return Err(ApiError(
             StatusCode::UNAUTHORIZED,
             "invalid email or password".into(),
         ));
     }
-    clear_login_failures(&state, &email);
+    clear_login_failures(&state, &email).await?;
     Ok(Json(TokenResponse {
         token: token_for(id, role, &state.jwt_secret)?,
     }))

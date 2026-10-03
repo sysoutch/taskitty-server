@@ -26,6 +26,7 @@ release artifacts remain independent.
 It provides:
 
 - user registration and login with Argon2id password hashing;
+- durable per-account login-failure throttling shared by restarts and replicas;
 - 12-hour signed bearer tokens;
 - owner-isolated JSON documents (`collection` + `data`), suitable as a neutral
   foundation until the actual application domain is defined;
@@ -97,6 +98,12 @@ The Compose file attaches only the `app` container to the existing external
 Docker network named `traefik`. Its labels use the host's known `web-secure`
 entrypoint and `default` certificate resolver. Matrix containers, databases,
 and application networks are not attached to this service.
+
+The application deliberately does not derive client IP addresses from
+`X-Forwarded-For`: accepting that header without a hardened trusted-proxy
+boundary would let callers choose their own rate-limit identity. Configure the
+public IP/WAF login-request limit at Traefik (or its upstream edge) and retain
+the application's durable account throttle as the second layer.
 
 For LAN clients, use the same public domain name. Configure split DNS (your
 router/DNS server resolves it to the Debian server's LAN IP) or ensure router
