@@ -19,6 +19,32 @@ use crate::workspaces::assets::{asset_hash, normalized_asset_hash};
 use crate::workspaces::{WorkspaceSummary, validate_workspace_name, workspace_role};
 use crate::{MAX_SHARED_ASSET_BYTES, MAX_SNAPSHOT_BYTES, WORKSPACE_UPLOAD_CHUNK_BYTES};
 
+/// A stalled resumable upload is neither a workspace nor useful user data. It
+/// expires after one day, and an account may keep only a small number in flight
+/// so a valid token cannot reserve unbounded PostgreSQL/MinIO storage.
+const MAX_ACTIVE_UPLOADS_PER_USER: i64 = 4;
+
+async fn purge_expired_uploads(state: &AppState) -> ApiResult<()> {
+    let expired: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM shared_workspace_upload WHERE expires_at <= now()",
+    )
+    .fetch_all(&state.db)
+    .await
+    .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not find expired workspace uploads".into()))?;
+    for id in &expired {
+        state.object_store.delete_prefix(&format!("staging/{id}/")).await.map_err(|_| {
+            ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not remove expired staged workspace attachments".into())
+        })?;
+    }
+    if !expired.is_empty() {
+        sqlx::query("DELETE FROM shared_workspace_upload WHERE expires_at <= now()")
+            .execute(&state.db)
+            .await
+            .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not remove expired workspace uploads".into()))?;
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub(crate) struct StartWorkspaceUpload {
     name: Option<String>,
@@ -41,6 +67,7 @@ pub(crate) async fn start_workspace_upload(
     Json(input): Json<StartWorkspaceUpload>,
 ) -> ApiResult<(StatusCode, Json<WorkspaceUploadSession>)> {
     let user = authenticated(&headers, &state.jwt_secret)?;
+    purge_expired_uploads(&state).await?;
     if input.total_bytes < 1 || input.total_bytes as usize > MAX_SNAPSHOT_BYTES {
         return Err(bad("total_bytes must be between 1 byte and 100 MiB"));
     }
@@ -63,9 +90,28 @@ pub(crate) async fn start_workspace_upload(
             ));
         }
     }
+    // Serialize session admission per account. A plain count without this lock
+    // races when one client opens several connections at once.
+    let mut tx = state.db.begin().await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not start workspace upload".into()))?;
+    sqlx::query("SELECT id FROM app_user WHERE id=$1 FOR UPDATE")
+        .bind(user.sub)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not lock workspace upload account".into()))?;
+    let active: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shared_workspace_upload WHERE user_id=$1 AND expires_at > now()")
+        .bind(user.sub)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not count workspace uploads".into()))?;
+    if active >= MAX_ACTIVE_UPLOADS_PER_USER {
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "too many active workspace uploads; complete or wait for one to expire".into()));
+    }
     let id = Uuid::new_v4();
     sqlx::query("INSERT INTO shared_workspace_upload (id,user_id,workspace_id,workspace_name,expected_revision,total_bytes) VALUES ($1,$2,$3,$4,$5,$6)")
-        .bind(id).bind(user.sub).bind(input.workspace_id).bind(input.name.map(|n| n.trim().to_string())).bind(input.expected_revision).bind(input.total_bytes).execute(&state.db).await
+        .bind(id).bind(user.sub).bind(input.workspace_id).bind(input.name.map(|n| n.trim().to_string())).bind(input.expected_revision).bind(input.total_bytes).execute(&mut *tx).await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not start workspace upload".into()))?;
+    tx.commit().await
         .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not start workspace upload".into()))?;
     Ok((
         StatusCode::CREATED,
@@ -87,7 +133,7 @@ pub(crate) async fn upload_workspace_chunk(
         return Err(bad("chunk must be 1 byte through 1 MiB"));
     }
     let owner: Option<Uuid> =
-        sqlx::query_scalar("SELECT user_id FROM shared_workspace_upload WHERE id=$1")
+        sqlx::query_scalar("SELECT user_id FROM shared_workspace_upload WHERE id=$1 AND expires_at > now()")
             .bind(id)
             .fetch_optional(&state.db)
             .await
@@ -126,7 +172,7 @@ pub(crate) async fn put_workspace_upload_asset(
         return Err(bad("attachment bytes do not match the SHA-256 path"));
     }
     let owner: Option<Uuid> =
-        sqlx::query_scalar("SELECT user_id FROM shared_workspace_upload WHERE id=$1")
+        sqlx::query_scalar("SELECT user_id FROM shared_workspace_upload WHERE id=$1 AND expires_at > now()")
             .bind(upload_id)
             .fetch_optional(&state.db)
             .await
@@ -173,7 +219,7 @@ pub(crate) async fn complete_workspace_upload(
             "could not complete workspace upload".into(),
         )
     })?;
-    let upload: Option<(Option<Uuid>, Option<String>, Option<i64>, i64)> = sqlx::query_as("SELECT workspace_id,workspace_name,expected_revision,total_bytes FROM shared_workspace_upload WHERE id=$1 AND user_id=$2 FOR UPDATE")
+    let upload: Option<(Option<Uuid>, Option<String>, Option<i64>, i64)> = sqlx::query_as("SELECT workspace_id,workspace_name,expected_revision,total_bytes FROM shared_workspace_upload WHERE id=$1 AND user_id=$2 AND expires_at > now() FOR UPDATE")
         .bind(id).bind(user.sub).fetch_optional(&mut *tx).await.map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "could not load workspace upload".into()))?;
     let Some((workspace_id, name, expected_revision, total_bytes)) = upload else {
         return Err(ApiError(
