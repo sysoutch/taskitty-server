@@ -105,9 +105,24 @@ and application networks are not attached to this service.
 
 The application deliberately does not derive client IP addresses from
 `X-Forwarded-For`: accepting that header without a hardened trusted-proxy
-boundary would let callers choose their own rate-limit identity. Configure the
-public IP/WAF login-request limit at Traefik (or its upstream edge) and retain
-the application's durable account throttle as the second layer.
+boundary would let callers choose their own rate-limit identity. The Compose
+labels route `/v1/auth/login` and `/v1/auth/register` through a dedicated
+Traefik token-bucket middleware (10 requests/minute, burst 20) before the app.
+It uses Traefik's default remote-address identity, **not** a caller-controlled
+header; the app's durable per-account failed-login throttle remains a second
+layer. On this single-Traefik deployment, the edge bucket is process-local and
+resets when Traefik restarts. It does not by itself protect multiple Traefik
+replicas, nor does it limit non-auth routes. Traefik-generated 429 responses may
+not include `Retry-After`; clients should use a conservative fallback delay.
+
+Before deploying behind a CDN or another reverse proxy, verify Traefik's
+actual peer address. Otherwise all users may share one rate-limit bucket.
+Configure a narrowly trusted proxy boundary at the public edge first; never
+set `forwardedHeaders.insecure=true` or derive rate-limit identity from an
+untrusted `X-Forwarded-For` value. Shared NAT users can also share a bucket.
+After deployment, test a burst from two independent client addresses and a
+spoofed forwarded header, and inspect Traefik's router/middleware attachment.
+The browser API regression check is `npm --prefix web run test:rate-limit`.
 
 For LAN clients, use the same public domain name. Configure split DNS (your
 router/DNS server resolves it to the Debian server's LAN IP) or ensure router

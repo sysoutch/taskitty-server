@@ -18,6 +18,19 @@ services:
       traefik.http.routers.taskitty-data.tls: "true"
       traefik.http.routers.taskitty-data.tls.certresolver: default
       traefik.http.services.taskitty-data.loadbalancer.server.port: "8080"
+      # A separate auth router applies a client-level edge limit before costly
+      # password hashing. No sourceCriterion override: Traefik uses RemoteAddr,
+      # not an untrusted X-Forwarded-For header, for the rate-limit bucket.
+      traefik.http.routers.taskitty-auth.rule: Host(`taskitty.urage.net`) && (Path(`/v1/auth/login`) || Path(`/v1/auth/register`))
+      traefik.http.routers.taskitty-auth.entrypoints: web-secure
+      traefik.http.routers.taskitty-auth.tls: "true"
+      traefik.http.routers.taskitty-auth.tls.certresolver: default
+      traefik.http.routers.taskitty-auth.priority: "100"
+      traefik.http.routers.taskitty-auth.service: taskitty-data
+      traefik.http.routers.taskitty-auth.middlewares: taskitty-auth-limit
+      traefik.http.middlewares.taskitty-auth-limit.ratelimit.average: "10"
+      traefik.http.middlewares.taskitty-auth-limit.ratelimit.period: 1m
+      traefik.http.middlewares.taskitty-auth-limit.ratelimit.burst: "20"
     networks: [private, traefik]
 
   db:

@@ -26,11 +26,18 @@ export class ServiceApi {
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers); headers.set("content-type", "application/json");
     const token = this.token(); if (token) headers.set("authorization", "Bearer " + token);
-    const response = await fetch(path, { ...init, headers }); const text = await response.text();
-    const body: unknown = text ? JSON.parse(text) : {};
+    const response = await fetch(path, { ...init, headers });
+    const text = await response.text();
+    // The app returns JSON, but an edge proxy can reject a request with a
+    // plain-text 429. Check status before attempting to parse its response.
     if (response.status === 429) {
       const retryAfterSeconds = Math.max(1, Number(response.headers.get("retry-after")) || 60);
       throw new RateLimitError(retryAfterSeconds);
+    }
+    let body: unknown = {};
+    if (text) {
+      try { body = JSON.parse(text); }
+      catch { if (response.ok) throw new Error("The service returned an invalid response."); }
     }
     if (!response.ok) throw new Error(typeof body === "object" && body && "error" in body ? String(body.error) : "Request failed (" + response.status + ")");
     return body as T;
