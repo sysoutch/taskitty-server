@@ -1,5 +1,6 @@
 import type { PublicBoardGraph, PublicBoard, ServiceApi } from "./api";
 import { hasActiveSession } from "./session";
+import { boardScrollControls } from "./board-scroll";
 
 const brand = `<img class="brand-logo" src="/taskitty-text.png" alt="Taskitty">`;
 
@@ -11,8 +12,8 @@ function navigation(backLabel?: string) {
   return `<nav class="site-nav" aria-label="Main navigation"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><div>${back}${backstage}</div></nav>`;
 }
 
-function shell(body: string, backLabel?: string) {
-  return `<main class="site-shell">${navigation(backLabel)}${body}</main>`;
+function shell(body: string, backLabel?: string, boardView = false) {
+  return `<main class="site-shell${boardView ? " board-shell" : ""}">${navigation(backLabel)}${body}</main>`;
 }
 
 function status(task: PublicBoardGraph["lists"][number]["tasks"][number]) {
@@ -86,28 +87,39 @@ export async function renderPublicHome(root: HTMLElement, api: ServiceApi) {
 }
 
 export async function renderPublicBoard(root: HTMLElement, api: ServiceApi, id: string) {
-  root.innerHTML = shell('<section class="public-board-page"><p class="eyebrow">PUBLIC TASKITTY BOARD</p><h1 id="board-title">Loading…</h1><p id="board-description" class="muted"></p><section id="lists" class="lists"></section></section>', "← All public boards");
+  root.innerHTML = shell('<section class="public-board-page desktop-board"><header class="board-header"><div class="board-title-block"><p class="eyebrow">◉ PUBLIC BOARD</p><div class="board-title-row"><h1 id="board-title">Loading…</h1></div><p id="board-description" class="muted"></p></div><div id="board-summary" class="board-summary"></div></header><section id="lists" class="lists" aria-label="Board lists"></section></section>', "← All public boards", true);
   try {
     const board = await api.publicBoard(id);
     root.querySelector("#board-title")!.textContent = board.name;
     root.querySelector("#board-description")!.textContent = board.description || "";
+    const taskTotal = board.lists.reduce((count, list) => count + list.tasks.length, 0);
+    root.querySelector("#board-summary")!.replaceChildren(...[`${board.lists.length} lists`, `${taskTotal} tasks`].map(label => {
+      const badge = document.createElement("span"); badge.textContent = label; return badge;
+    }));
     const lists = root.querySelector<HTMLElement>("#lists")!;
+    root.querySelector(".public-board-page .board-header")!.append(boardScrollControls(lists));
     lists.replaceChildren(...board.lists.map(list => {
-      const column = document.createElement("section");
-      column.className = "list";
-      const heading = document.createElement("h2");
-      heading.textContent = list.name;
-      column.append(heading);
+      const column = document.createElement("section"); column.className = "list";
+      const heading = document.createElement("header"); heading.className = "list-head";
+      const dot = document.createElement("span"); dot.className = "list-title-dot";
+      const name = document.createElement("h2"); name.textContent = list.name;
+      const count = document.createElement("span"); count.className = "count"; count.textContent = String(list.tasks.length);
+      heading.append(dot, name, count);
+      const cards = document.createElement("div"); cards.className = "cards";
       for (const task of list.tasks) {
         const card = document.createElement("article");
-        card.className = "task " + (task.done ? "done" : "");
-        const title = document.createElement("strong"); title.textContent = task.name;
-        const description = document.createElement("p"); description.textContent = task.description || "";
-        const meta = document.createElement("small"); meta.textContent = status(task);
-        card.append(title, description, meta); column.append(card);
+        card.className = "task-choice" + (task.done ? " done" : "");
+        const title = document.createElement("strong"); title.className = "card-title"; title.textContent = task.name;
+        card.append(title);
+        if (task.description) { const description = document.createElement("p"); description.className = "task-description"; description.textContent = task.description; card.append(description); }
+        const meta = document.createElement("div"); meta.className = "card-meta"; meta.textContent = status(task);
+        card.append(meta); cards.append(card);
       }
+      if (!list.tasks.length) { const empty = document.createElement("p"); empty.className = "list-empty"; empty.textContent = "No tasks in this list"; cards.append(empty); }
+      column.append(heading, cards);
       return column;
     }));
+    if (!board.lists.length) lists.innerHTML = '<div class="empty-state"><span aria-hidden="true">▤</span><div><strong>No lists yet</strong><p>This board has no visible lists.</p></div></div>';
   } catch {
     root.innerHTML = shell('<section class="empty-state error-state"><span aria-hidden="true">!</span><div><h1>Board unavailable</h1><p>This board may have been unpublished or changed.</p><a href="/">Return to the Taskitty home page</a></div></section>');
   }
