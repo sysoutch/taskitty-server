@@ -1,8 +1,8 @@
 # List: Doing (id=3)
 
-> Exported from Taskitty at `2026-10-01T14:17:07.255Z` (no filters applied)
+> Exported from Taskitty at `2026-10-10T18:37:40.960Z` (no filters applied)
 
 Board: **General** (id=1)
 
-- **migrate the server's file/attachment storage to self-hosted MinIO.** (id=2)
-- **for taskitty api and mcp add option to export progress report / changelog with various fiters** (id=5)
+- **make login abuse controls bounded and deployment-safe** (id=6)
+- **Check if the server already implements proper rate limit system and all the clients (frontend, taskitty rust, android) handle calls properly for large amount of things that were done at once and if it still hits a rate limit once it should properly react to it** (id=1)

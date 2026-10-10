@@ -1,9 +1,9 @@
 # Task: migrate the server's file/attachment storage to self-hosted MinIO. (id=2)
 
-> Exported from Taskitty at `2026-10-01T14:17:07.255Z`.
+> Exported from Taskitty at `2026-10-10T18:37:40.960Z`.
 
 - **State:** open
-- **List:** Doing (id=3)
+- **List:** Under Review (id=2)
 - **Added:** 2026-09-29T23:48:09.691Z
 - **Tags:** Feature, Testing, UI, UX, Documentation
 
