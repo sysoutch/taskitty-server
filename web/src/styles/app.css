@@ -34,6 +34,11 @@ h3 { font-size: 19px; letter-spacing: -.025em; }
 .brand-logo { display: block; width: clamp(112px, 12vw, 156px); height: auto; }
 .nav-button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border: 1px solid #1678f94a; border-radius: 999px; background: #fffefacc; }
 .nav-button:hover { border-color: var(--tk-blue); }
+.discord-link { gap: 7px; color: var(--tk-ink); transition: color .15s, border-color .15s, background-color .15s; }
+.discord-link .discord-icon { flex: none; color: #5865f2; }
+.discord-link:hover, .discord-link:focus-visible { border-color: #5865f2; background: #5865f2; color: #fff; }
+.discord-link:hover .discord-icon, .discord-link:focus-visible .discord-icon { color: #fff; }
+@media (max-width: 520px) { .site-nav { flex-wrap: wrap; gap: 8px 10px; } .site-nav > div { gap: 10px; margin-left: auto; } .site-nav .nav-button { white-space: nowrap; } .discord-link { padding: 8px 10px; } .discord-link .discord-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .hero { display: grid; grid-template-columns: 1fr .9fr; align-items: center; gap: 32px; min-height: 565px; padding: 55px 4% 64px; }
 .hero-copy { position: relative; z-index: 1; max-width: 590px; }
 .eyebrow { display: flex; align-items: center; gap: 9px; margin-bottom: 18px; color: var(--tk-orange); font-size: 12px; font-weight: 950; letter-spacing: .14em; }

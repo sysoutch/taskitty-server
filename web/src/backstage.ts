@@ -2,6 +2,7 @@ import type { PrivateBoardGraph, PublicBoardSettings, PublicBoardUpdate, Service
 import { contentTypeFor, formatBytes, sha256Hex, uploadToPresignedUrl } from "./attachments";
 import { hasActiveSession, tokenKey } from "./session";
 import { boardScrollControls } from "./board-scroll";
+import { discordLink } from "./community";
 
 const brand = '<img class="brand-logo" src="/taskitty-text.png" alt="Taskitty">';
 
@@ -33,7 +34,7 @@ async function authenticate(root: HTMLElement, api: ServiceApi) {
 }
 
 function renderAuth(root: HTMLElement, api: ServiceApi) {
-  root.innerHTML = `<main class="backstage-page"><nav class="site-nav"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><a href="/">← Public home</a></nav><p class="eyebrow">PRIVATE WORKSPACE ADMINISTRATION</p><h1>Taskitty backstage</h1><section class="auth-card"><label>Email<input id="email" type="email" autocomplete="username"></label><label>Password<input id="password" type="password" autocomplete="current-password"></label><div><button id="login">Sign in</button></div><p class="muted">Accounts are created only by this server's administrator.</p><p id="notice" class="notice"></p></section></main>`;
+  root.innerHTML = `<main class="backstage-page"><nav class="site-nav"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><div><a href="/">← Public home</a>${discordLink}</div></nav><p class="eyebrow">PRIVATE WORKSPACE ADMINISTRATION</p><h1>Taskitty backstage</h1><section class="auth-card"><label>Email<input id="email" type="email" autocomplete="username"></label><label>Password<input id="password" type="password" autocomplete="current-password"></label><div><button id="login">Sign in</button></div><p class="muted">Accounts are created only by this server's administrator.</p><p id="notice" class="notice"></p></section></main>`;
   root.querySelector<HTMLButtonElement>("#login")!.onclick = () => void authenticate(root, api);
 }
 
@@ -319,7 +320,7 @@ async function renderWorkspace(root: HTMLElement, api: ServiceApi, workspace: Wo
 
 export async function renderBackstage(root: HTMLElement, api: ServiceApi) {
   if (!hasActiveSession()) return renderAuth(root, api);
-  root.innerHTML = `<main class="backstage-page backstage-board-page"><nav class="site-nav"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><div><a href="/">← Public home</a><button id="logout" class="secondary">Sign out</button></div></nav><p class="eyebrow">PRIVATE WORKSPACE ADMINISTRATION</p><h1>Taskitty backstage</h1><p id="notice" class="notice"></p><section class="admin-layout"><aside id="workspaces" class="workspace-list">Loading workspaces…</aside><section id="content" class="publish-list">Choose a workspace.</section></section></main>`;
+  root.innerHTML = `<main class="backstage-page backstage-board-page"><nav class="site-nav"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><div><a href="/">← Public home</a>${discordLink}<button id="logout" class="secondary">Sign out</button></div></nav><p class="eyebrow">PRIVATE WORKSPACE ADMINISTRATION</p><h1>Taskitty backstage</h1><p id="notice" class="notice"></p><section class="admin-layout"><aside id="workspaces" class="workspace-list">Loading workspaces…</aside><section id="content" class="publish-list">Choose a workspace.</section></section></main>`;
   root.querySelector<HTMLButtonElement>("#logout")!.onclick = () => { sessionStorage.removeItem(tokenKey); renderAuth(root, api); };
   try {
     const workspaces = await api.workspaces();

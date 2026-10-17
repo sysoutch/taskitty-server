@@ -1,6 +1,7 @@
 import type { PublicBoardGraph, PublicBoard, ServiceApi } from "./api";
 import { hasActiveSession } from "./session";
 import { boardScrollControls } from "./board-scroll";
+import { discordLink } from "./community";
 
 const brand = `<img class="brand-logo" src="/taskitty-text.png" alt="Taskitty">`;
 
@@ -9,7 +10,7 @@ function navigation(backLabel?: string) {
   const backstage = hasActiveSession()
     ? '<a class="nav-button" href="/backstage">Open Backstage <span aria-hidden="true">→</span></a>'
     : "";
-  return `<nav class="site-nav" aria-label="Main navigation"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><div>${back}${backstage}</div></nav>`;
+  return `<nav class="site-nav" aria-label="Main navigation"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><div>${back}${discordLink}${backstage}</div></nav>`;
 }
 
 function shell(body: string, backLabel?: string, boardView = false) {
