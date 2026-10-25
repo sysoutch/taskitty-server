@@ -281,6 +281,17 @@ The public `GET /v1/settings` endpoint reports whether API registration is
 enabled (`{ "registration_enabled": true|false }`); the browser login page does
 not use that setting to expose account creation.
 
+## Search-engine indexing is opt-in
+
+By default the service asks search engines not to index anything it serves:
+every response carries `X-Robots-Tag: noindex, nofollow`, and `/robots.txt`
+returns `Disallow: /`. The header also covers API responses, attachments, and
+public-board pages that a crawler might reach through a shared link.
+
+Set `ALLOW_SEARCH_INDEXING=true` (also `1`, `yes`, or `on`) in the server-side
+`.env` and restart/redeploy to drop the header and serve an `Allow: /`
+`robots.txt`. The flag is read at startup.
+
 ## Reset an account password
 
 Password reset is a privileged SSH/Docker maintenance action, deliberately not

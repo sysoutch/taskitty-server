@@ -102,6 +102,15 @@ async fn session_version_middleware(
     next.run(request).await
 }
 
+/// Reads a boolean opt-in environment variable: `1`, `true`, `yes`, or `on`
+/// (case-insensitive) enable it; anything else, or unset, leaves it off.
+fn env_flag(name: &str) -> bool {
+    matches!(
+        env::var(name).unwrap_or_default().trim().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on"
+    )
+}
+
 #[tokio::main]
 async fn main() {
     dotenvy::dotenv().ok();
@@ -190,14 +199,11 @@ async fn main() {
     // Self-service account creation is opt-in and defaults to off so a fresh
     // install does not expose open sign-up. Enable it (ALLOW_REGISTRATION=true)
     // to create the first/owner account, then disable it again and redeploy.
-    let registration_enabled = matches!(
-        env::var("ALLOW_REGISTRATION")
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase()
-            .as_str(),
-        "1" | "true" | "yes" | "on"
-    );
+    let registration_enabled = env_flag("ALLOW_REGISTRATION");
+    // Search-engine indexing is opt-in as well: by default every response
+    // carries `X-Robots-Tag: noindex, nofollow` and `/robots.txt` disallows
+    // all paths, so private consoles and shared links stay out of indexes.
+    let search_indexing_allowed = env_flag("ALLOW_SEARCH_INDEXING");
     // Attachment bytes live in a private MinIO bucket. The service talks to it
     // over the internal endpoint; browsers only ever see short-lived presigned
     // URLs minted against the public endpoint, so credentials stay server-side.
@@ -231,6 +237,7 @@ async fn main() {
         // root paths too (`/favicon.png`, `/taskitty.png`, and the shared CSS);
         // without this fallback, their HTML metadata points at 404s in prod.
         .fallback_service(ServeDir::new(web::CLIENT_ROOT))
+        .route("/robots.txt", get(move || web::robots_response(search_indexing_allowed)))
         .route("/health", get(health))
         .route("/v1/settings", get(public_settings))
         .route("/v1/public/boards", get(public_boards::list_public_boards))
@@ -356,9 +363,13 @@ async fn main() {
                 .delete(workspaces::members::remove_workspace_member),
         )
         .layer(axum::middleware::from_fn_with_state(state.clone(), session_version_middleware))
-        .layer(cors)
-        .layer(TraceLayer::new_for_http())
-        .with_state(state);
+        .layer(cors);
+    let app = if search_indexing_allowed {
+        app
+    } else {
+        app.layer(axum::middleware::from_fn(web::no_index_middleware))
+    };
+    let app = app.layer(TraceLayer::new_for_http()).with_state(state);
     let address = SocketAddr::from(([0, 0, 0, 0], 8080));
     info!(%address, "Global Data Service listening");
     axum::serve(
