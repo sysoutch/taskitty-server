@@ -101,7 +101,7 @@ pub(crate) async fn shared_workspace_board(
         )
     })?;
     let result = (|| -> Result<Value, rusqlite::Error> {
-        shared_board_payload(&rusqlite::Connection::open(&temp)?, board_id)
+        shared_board_payload(&rusqlite::Connection::open(&temp)?, board_id, false)
     })();
     let _ = std::fs::remove_file(&temp);
     result.map(Json).map_err(|error| {
@@ -157,12 +157,21 @@ fn shared_image_mime(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// Most attachment placeholders listed per task in a board payload.
+const MAX_TASK_ATTACHMENT_PLACEHOLDERS: i64 = 24;
+
 /// Builds Android's read-only task payload directly from the authoritative
 /// SQLite snapshot. Keep IDs and other routing fields internal, but include
 /// the task metadata people need to understand work away from their desktop.
+///
+/// `inline_images` embeds up to four small images (public boards render them
+/// without an account). Otherwise tasks carry only attachment metadata — the
+/// member downloads one through the authenticated per-attachment endpoint
+/// after confirming, so a board pull never transfers attachment bytes.
 pub(crate) fn shared_board_payload(
     db: &rusqlite::Connection,
     board_id: i64,
+    inline_images: bool,
 ) -> Result<Value, rusqlite::Error> {
     let (name, description): (String, Option<String>) = db.query_row(
         "SELECT COALESCE(name,'Untitled'),description FROM board WHERE id=?1 AND deleted=0",
@@ -200,19 +209,59 @@ pub(crate) fn shared_board_payload(
                 [card_id],
                 |r| r.get(0),
             )?;
-            let mut attachment_query = db.prepare("SELECT COALESCE(a.name,'Image'),a.file FROM attachment a JOIN card_attachment ca ON ca.attachment_id=a.id WHERE ca.card_id=?1 AND a.file IS NOT NULL ORDER BY CASE WHEN a.id=(SELECT coverAttachmentId FROM card WHERE id=?1) THEN 0 ELSE 1 END,ca.rowid")?;
-            let images: Vec<Value> = attachment_query.query_map([card_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?
-                .filter_map(|row| row.ok())
-                .filter_map(|(name, bytes)| shared_image_mime(&bytes).filter(|_| bytes.len() <= MAX_SHARED_TASK_IMAGE_BYTES).map(|mime| json!({"name": name, "mime": mime, "data_base64": BASE64.encode(bytes)})))
-                .take(4)
-                .collect();
-            tasks.push(json!({"id": card_id, "name": card_name, "description": card_description, "done": done, "doing": doing, "on_hold": on_hold, "due": due, "tags": tags, "comment_count": comment_count, "images": images}));
+            let mut task = json!({"id": card_id, "name": card_name, "description": card_description, "done": done, "doing": doing, "on_hold": on_hold, "due": due, "tags": tags, "comment_count": comment_count});
+            if inline_images {
+                let mut attachment_query = db.prepare("SELECT COALESCE(a.name,'Image'),a.file FROM attachment a JOIN card_attachment ca ON ca.attachment_id=a.id WHERE ca.card_id=?1 AND a.file IS NOT NULL ORDER BY CASE WHEN a.id=(SELECT coverAttachmentId FROM card WHERE id=?1) THEN 0 ELSE 1 END,ca.rowid")?;
+                let images: Vec<Value> = attachment_query.query_map([card_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?
+                    .filter_map(|row| row.ok())
+                    .filter_map(|(name, bytes)| shared_image_mime(&bytes).filter(|_| bytes.len() <= MAX_SHARED_TASK_IMAGE_BYTES).map(|mime| json!({"name": name, "mime": mime, "data_base64": BASE64.encode(bytes)})))
+                    .take(4)
+                    .collect();
+                task["images"] = json!(images);
+            } else {
+                task["attachments"] = json!(task_attachment_placeholders(db, card_id)?);
+            }
+            tasks.push(task);
         }
         lists.push(json!({"id": list_id, "name": list_name, "tasks": tasks}));
     }
     Ok(
         json!({"id": board_id, "name": name, "description": description.unwrap_or_default(), "lists": lists}),
     )
+}
+
+/// Metadata for a task's downloadable attachments, cover first: id, name,
+/// size (known for embedded BLOBs; managed objects report null), and whether
+/// it is an image and the cover. Only the first bytes of a BLOB are read to
+/// recognise its format; URL-only attachments are not downloadable and skipped.
+fn task_attachment_placeholders(
+    db: &rusqlite::Connection,
+    card_id: i64,
+) -> Result<Vec<Value>, rusqlite::Error> {
+    let mut query = db.prepare(
+        "SELECT a.id,COALESCE(a.name,''),length(a.file),substr(a.file,1,16),                a.id IS (SELECT coverAttachmentId FROM card WHERE id=?1)          FROM attachment a JOIN card_attachment ca ON ca.attachment_id=a.id          WHERE ca.card_id=?1 AND (a.file IS NOT NULL OR a.filePath LIKE 'taskitty-assets/%')          ORDER BY CASE WHEN a.id IS (SELECT coverAttachmentId FROM card WHERE id=?1) THEN 0 ELSE 1 END,ca.rowid          LIMIT ?2",
+    )?;
+    let rows = query.query_map(rusqlite::params![card_id, MAX_TASK_ATTACHMENT_PLACEHOLDERS], |r| {
+        let id: i64 = r.get(0)?;
+        let name: String = r.get(1)?;
+        let byte_len: Option<i64> = r.get(2)?;
+        let head: Option<Vec<u8>> = r.get(3)?;
+        let cover: bool = r.get(4)?;
+        let image = match &head {
+            Some(head) => shared_image_mime(head).is_some(),
+            None => name_looks_like_image(&name),
+        };
+        let name = if name.trim().is_empty() { format!("Attachment {id}") } else { name };
+        Ok(json!({"id": id, "name": name, "byte_len": byte_len, "image": image, "cover": cover}))
+    })?;
+    rows.collect()
+}
+
+fn name_looks_like_image(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    [".png", ".jpg", ".jpeg", ".gif", ".webp"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
 }
 
 /// Minimal task shape used for shared editing and conflict checks. Attachments,
@@ -596,4 +645,62 @@ pub(crate) async fn create_shared_workspace_task(
         StatusCode::CREATED,
         Json(json!({"revision": revision, "task": task})),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn board_payload_lists_attachment_placeholders_without_bytes() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE board (id INTEGER PRIMARY KEY,name TEXT,description TEXT,deleted INTEGER);
+             CREATE TABLE list (id INTEGER PRIMARY KEY,board_id INTEGER,position INTEGER,name TEXT,deleted INTEGER);
+             CREATE TABLE card (id INTEGER PRIMARY KEY,list_id INTEGER,position INTEGER,name TEXT,description TEXT,done INTEGER,doing INTEGER,onhold INTEGER,due_datetime TEXT,coverAttachmentId INTEGER,deleted INTEGER);
+             CREATE TABLE tag (id INTEGER PRIMARY KEY,board_id INTEGER,name TEXT,color TEXT,deleted INTEGER);
+             CREATE TABLE card_tag (id INTEGER PRIMARY KEY,card_id INTEGER,tag_id INTEGER,deleted INTEGER);
+             CREATE TABLE comment (id INTEGER PRIMARY KEY,card_id INTEGER);
+             CREATE TABLE attachment (id INTEGER PRIMARY KEY,name TEXT,file BLOB,filePath TEXT,link TEXT);
+             CREATE TABLE card_attachment (id INTEGER PRIMARY KEY,card_id INTEGER,attachment_id INTEGER);
+             INSERT INTO board VALUES (1,'B','',0);
+             INSERT INTO list VALUES (2,1,0,'L',0);
+             INSERT INTO card VALUES (3,2,0,'T','',0,0,0,'',6,0);
+             INSERT INTO attachment VALUES (5,'notes.pdf',X'25504446',NULL,NULL);
+             INSERT INTO attachment VALUES (6,'cover.png',NULL,'taskitty-assets/abc',NULL);
+             INSERT INTO attachment VALUES (7,'',X'89504E470D0A1A0A',NULL,NULL);
+             INSERT INTO attachment VALUES (8,'site',NULL,NULL,'https://example.com');
+             INSERT INTO card_attachment (card_id,attachment_id) VALUES (3,5),(3,6),(3,7),(3,8);",
+        )
+        .unwrap();
+        let payload = shared_board_payload(&db, 1, false).unwrap();
+        let task = &payload["lists"][0]["tasks"][0];
+        assert!(task.get("images").is_none());
+        let attachments = task["attachments"].as_array().unwrap();
+        assert_eq!(
+            attachments.len(),
+            3,
+            "URL-only attachments are not downloadable"
+        );
+        assert_eq!(attachments[0]["id"], 6);
+        assert_eq!(attachments[0]["cover"], true);
+        assert_eq!(attachments[0]["image"], true);
+        assert!(attachments[0]["byte_len"].is_null());
+        assert_eq!(attachments[1]["name"], "notes.pdf");
+        assert_eq!(attachments[1]["byte_len"], 4);
+        assert_eq!(attachments[1]["image"], false);
+        assert_eq!(attachments[2]["name"], "Attachment 7");
+        assert_eq!(attachments[2]["image"], true);
+        assert!(!payload.to_string().contains("data_base64"));
+
+        let public = shared_board_payload(&db, 1, true).unwrap();
+        assert!(public["lists"][0]["tasks"][0].get("attachments").is_none());
+        assert_eq!(
+            public["lists"][0]["tasks"][0]["images"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+    }
 }

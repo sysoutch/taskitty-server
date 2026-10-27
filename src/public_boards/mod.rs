@@ -342,7 +342,7 @@ pub(crate) async fn public_board(
         )
     })?;
     let result = (|| -> Result<Value, rusqlite::Error> {
-        shared_board_payload(&rusqlite::Connection::open(&temporary)?, board.board_id)
+        shared_board_payload(&rusqlite::Connection::open(&temporary)?, board.board_id, true)
     })();
     let _ = std::fs::remove_file(&temporary);
     let graph = result.map_err(|error| match error {

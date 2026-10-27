@@ -305,7 +305,8 @@ async fn main() {
         )
         .route(
             "/v1/shared-workspaces/{id}/tasks/{task_id}/attachments/{attachment_id}",
-            delete(workspaces::attachments::detach_task_asset),
+            get(workspaces::attachments::download_task_attachment)
+                .delete(workspaces::attachments::detach_task_asset),
         )
         .route(
             "/v1/shared-workspaces/{id}/assets",

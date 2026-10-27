@@ -203,7 +203,10 @@ pub(crate) async fn workspace_asset_download_url(
                 format!("could not sign the download URL: {error}"),
             )
         })?;
-    Ok(Json(DownloadUrl { url, name: Some(name) }))
+    Ok(Json(DownloadUrl {
+        url,
+        name: Some(name),
+    }))
 }
 
 /// Strips directory components and quote characters so a stored filename can be
@@ -233,14 +236,13 @@ pub(crate) async fn list_task_attachments(
     let user = authenticated(&headers, &state.jwt_secret)?;
     workspace_role(&state.db, id, user.sub).await?;
     let snapshot = load_snapshot(&state, id).await?;
-    let rows = with_snapshot_sqlite(&snapshot, |db| list_managed_refs(db, task_id)).map_err(
-        |error| {
+    let rows =
+        with_snapshot_sqlite(&snapshot, |db| list_managed_refs(db, task_id)).map_err(|error| {
             ApiError(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("could not list task attachments: {error}"),
             )
-        },
-    )?;
+        })?;
     Ok(Json(enrich_task_attachments(&state, id, rows).await?))
 }
 
@@ -283,7 +285,9 @@ pub(crate) async fn attach_task_asset(
         )
     })?;
     if name.is_none() {
-        return Err(bad("attachment is not part of this workspace; upload and confirm it first"));
+        return Err(bad(
+            "attachment is not part of this workspace; upload and confirm it first",
+        ));
     }
     let (revision, rows) = snapshot_task_rewrite(&state, id, input.expected_revision, move |tx| {
         tx.query_row(
@@ -325,7 +329,9 @@ pub(crate) async fn attach_task_asset(
     })
     .await?;
     let attachments = enrich_task_attachments(&state, id, rows).await?;
-    Ok(Json(json!({ "revision": revision, "attachments": attachments })))
+    Ok(Json(
+        json!({ "revision": revision, "attachments": attachments }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -370,7 +376,9 @@ pub(crate) async fn detach_task_asset(
             rusqlite::params![task_id, attachment_id],
         )?;
         if removed == 0 {
-            return Err(RewriteError::NotFound("attachment is not linked to this task".into()));
+            return Err(RewriteError::NotFound(
+                "attachment is not linked to this task".into(),
+            ));
         }
         let remaining: i64 = tx.query_row(
             "SELECT COUNT(*) FROM card_attachment WHERE attachment_id=?1",
@@ -388,6 +396,130 @@ pub(crate) async fn detach_task_asset(
     })
     .await?;
     Ok(Json(json!({ "revision": revision })))
+}
+
+/// Streams one attachment linked to a task to a member who explicitly asked
+/// for it (Android shows placeholders and downloads only on confirmation).
+/// Serves both embedded legacy BLOBs from the snapshot and managed objects,
+/// which are re-hashed against their content address before leaving.
+pub(crate) async fn download_task_attachment(
+    headers: HeaderMap,
+    State(state): State<AppState>,
+    Path((id, task_id, attachment_id)): Path<(Uuid, i64, i64)>,
+) -> ApiResult<axum::response::Response> {
+    let user = authenticated(&headers, &state.jwt_secret)?;
+    workspace_role(&state.db, id, user.sub).await?;
+    let snapshot = load_snapshot(&state, id).await?;
+    let row = with_snapshot_sqlite(&snapshot, |db| {
+        db.query_row(
+            "SELECT COALESCE(a.name,''),a.file,a.filePath FROM attachment a \
+             JOIN card_attachment ca ON ca.attachment_id=a.id \
+             WHERE ca.card_id=?1 AND a.id=?2 LIMIT 1",
+            rusqlite::params![task_id, attachment_id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<Vec<u8>>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            },
+        )
+    });
+    let not_found = || ApiError(StatusCode::NOT_FOUND, "attachment not found".into());
+    let (name, embedded, path) = match row {
+        Ok(row) => row,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Err(not_found()),
+        Err(_) => {
+            return Err(ApiError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "could not read task attachments".into(),
+            ));
+        }
+    };
+    let bytes = match embedded {
+        Some(bytes) => bytes,
+        None => {
+            let hash = path
+                .as_deref()
+                .and_then(|path| path.strip_prefix("taskitty-assets/"))
+                .ok_or_else(not_found)?;
+            let hash = normalized_asset_hash(hash)?;
+            let bytes = state
+                .object_store
+                .get_object(&ObjectStore::workspace_key(id, hash))
+                .await
+                .map_err(|_| not_found())?;
+            if asset_hash(&bytes) != hash {
+                return Err(ApiError(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "stored workspace attachment failed its integrity check".into(),
+                ));
+            }
+            bytes
+        }
+    };
+    if bytes.is_empty() || bytes.len() > MAX_SHARED_ASSET_BYTES {
+        return Err(ApiError(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "attachment is empty or too large to download".into(),
+        ));
+    }
+    let safe_name = sanitize_attachment_name(&name);
+    let safe_name: String = safe_name
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(160)
+        .collect();
+    let file_name = if safe_name.trim().is_empty() {
+        "attachment".to_string()
+    } else {
+        safe_name
+    };
+    // Header values must be visible ASCII; non-ASCII names fall back to the
+    // RFC 5987 encoded form so the client still sees the original name.
+    let ascii: String = file_name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_graphic() || c == ' ' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let encoded: String = file_name
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect();
+    let disposition = format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}");
+    let disposition = axum::http::HeaderValue::from_str(&disposition)
+        .unwrap_or_else(|_| axum::http::HeaderValue::from_static("attachment"));
+    use axum::response::IntoResponse;
+    Ok((
+        [
+            (
+                axum::http::header::CONTENT_TYPE,
+                axum::http::HeaderValue::from_static("application/octet-stream"),
+            ),
+            (axum::http::header::CONTENT_DISPOSITION, disposition),
+            (
+                axum::http::header::CACHE_CONTROL,
+                axum::http::HeaderValue::from_static("private, no-store"),
+            ),
+            (
+                axum::http::header::X_CONTENT_TYPE_OPTIONS,
+                axum::http::HeaderValue::from_static("nosniff"),
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 /// Failure classes a snapshot rewrite can report back to the caller.
@@ -426,10 +558,7 @@ fn with_snapshot_sqlite<T>(
     snapshot: &[u8],
     action: impl FnOnce(&rusqlite::Connection) -> Result<T, rusqlite::Error>,
 ) -> Result<T, rusqlite::Error> {
-    let temp = std::env::temp_dir().join(format!(
-        "taskitty-attach-read-{}.sqlite",
-        Uuid::new_v4()
-    ));
+    let temp = std::env::temp_dir().join(format!("taskitty-attach-read-{}.sqlite", Uuid::new_v4()));
     if std::fs::write(&temp, snapshot).is_err() {
         return Err(rusqlite::Error::InvalidQuery);
     }
@@ -617,11 +746,3 @@ where
     };
     Ok((revision, payload))
 }
-
-
-
-
-
-
-
-
