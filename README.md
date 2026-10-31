@@ -1,5 +1,8 @@
 # Taskitty Server
 
+> **Status: alpha.** Back up your database and object storage before upgrading.
+> See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
 Taskitty Server is the self-hosted shared-workspace API and browser frontend.
 The Rust package and container binary still use the internal
 `global-data-service` name for deployment compatibility.
