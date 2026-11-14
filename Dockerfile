@@ -7,7 +7,7 @@ RUN npm run build
 # Must stay at or above the MSRV of the crates in Cargo.lock (the AWS SDK
 # stack needs rustc >= 1.94.1) and in step with the local dev toolchain, so a
 # lock file that builds locally also builds here.
-FROM rust:1.97-bookworm AS build
+FROM rust:1.99-bookworm AS build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
 COPY src ./src
