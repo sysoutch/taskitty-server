@@ -33,6 +33,12 @@ function iconHeading(text: string, iconName: IconName): HTMLElement {
   return heading;
 }
 
+/** A timestamp as people write it ("10 Dec 2026, 10:12"); the raw value if it cannot be read. */
+function readableDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 function showNotice(root: HTMLElement, message: string, error = false) {
   const notice = root.querySelector<HTMLElement>("#notice");
   if (notice) {
@@ -86,27 +92,45 @@ async function openTask(root: HTMLElement, api: ServiceApi, workspace: Workspace
   const backdrop = make("div"); backdrop.className = "task-editor-backdrop";
   const dialog = make("section"); dialog.className = "task-editor";
   dialog.setAttribute("role", "dialog"); dialog.setAttribute("aria-modal", "true"); dialog.setAttribute("aria-label", `Task: ${task.name}`);
+  // The dialog reads top to bottom: what the task is (head), the work (main
+  // column), its properties (side column), and what to do with it (foot).
   const body = make("div"); body.className = "task-editor-body";
-  const title = document.createElement("input"); title.value = task.name;
-  const description = document.createElement("textarea"); description.value = task.description || "";
+  const title = document.createElement("input"); title.value = task.name; title.className = "task-title-input"; title.setAttribute("aria-label", "Title"); title.placeholder = "Task title";
+  const description = document.createElement("textarea"); description.value = task.description || ""; description.id = "task-description"; description.placeholder = "Add more detail…";
   const done = document.createElement("input"); done.type = "checkbox"; done.checked = task.done;
   const doing = document.createElement("input"); doing.type = "checkbox"; doing.checked = task.doing;
   const hold = document.createElement("input"); hold.type = "checkbox"; hold.checked = task.on_hold;
-  const due = document.createElement("input"); due.value = task.due || ""; due.placeholder = "Due date";
+  const due = document.createElement("input"); due.value = task.due || ""; due.placeholder = "No due date"; due.id = "task-due";
   const save = actionButton("Save task", "save");
+  const cancel = actionButton("Cancel", "x", "secondary quiet");
   const close = actionButton("", "x", "secondary icon-button"); close.setAttribute("aria-label", "Close"); close.title = "Close";
-  const commentInput = document.createElement("textarea"); commentInput.placeholder = "Write a comment";
+  const commentInput = document.createElement("textarea"); commentInput.placeholder = "Write a comment"; commentInput.setAttribute("aria-label", "New comment");
   const commentSave = actionButton("Add comment", "send", "secondary");
   const comments = make("div"); comments.className = "comments";
   const readOnly = workspace.role === "viewer";
   for (const field of [title, description, done, doing, hold, due, save, commentInput, commentSave]) field.disabled = readOnly;
+
   const head = make("header"); head.className = "task-editor-head";
-  head.append(make("h2", task.name), close);
-  body.append(make("label", "Title"), title, make("label", "Description"), description);
-  const flags = make("div"); flags.className = "options";
-  for (const [label, input] of [["Done", done], ["Doing", doing], ["On hold", hold]] as const) { const row = make("label"); row.append(input, document.createTextNode(` ${label}`)); flags.append(row); }
-  const attachmentsSection = make("section"); attachmentsSection.className = "attachments";
-  attachmentsSection.append(iconHeading("Attachments", "paperclip"));
+  const headBar = make("div"); headBar.className = "task-editor-bar";
+  const crumb = make("span"); crumb.className = "task-editor-crumb"; crumb.append(iconNode("kanban", 14), document.createTextNode(workspace.name));
+  const taskId = make("span", `#${task.id}`); taskId.className = "task-editor-id";
+  headBar.append(crumb, taskId);
+  if (readOnly) { const viewOnly = make("span"); viewOnly.className = "task-editor-readonly"; viewOnly.append(iconNode("lock", 13), document.createTextNode("View only")); headBar.append(viewOnly); }
+  headBar.append(close);
+  head.append(headBar, title);
+
+  /** A headed section of the dialog; `forId` ties the heading to its field. */
+  const section = (text: string, iconName: IconName, forId?: string) => {
+    const block = make("section"); block.className = "task-section";
+    const heading = iconHeading(text, iconName);
+    if (forId) { const label = document.createElement("label"); label.htmlFor = forId; label.append(...Array.from(heading.childNodes)); heading.append(label); }
+    block.append(heading);
+    return block;
+  };
+
+  const main = make("div"); main.className = "task-editor-main";
+  const descriptionSection = section("Description", "file-text", description.id); descriptionSection.append(description);
+  const attachmentsSection = section("Attachments", "paperclip"); attachmentsSection.classList.add("attachments");
   const attachmentList = make("div"); attachmentList.className = "attachment-list";
   const attachmentStatus = make("p"); attachmentStatus.className = "attachment-status";
   const progressTrack = make("div"); progressTrack.className = "attachment-progress";
@@ -119,12 +143,29 @@ async function openTask(root: HTMLElement, api: ServiceApi, workspace: Workspace
     const uploadRow = make("div"); uploadRow.className = "attach-upload";
     uploadRow.append(fileInput, attachButton); attachmentsSection.append(uploadRow);
   }
-  body.append(flags, make("label", "Due date"), due, attachmentsSection, save, iconHeading("Comments", "message-square"), comments, commentInput, commentSave);
-  dialog.append(head, body); backdrop.append(dialog);
+  const commentsSection = section("Comments", "message-square");
+  const compose = make("div"); compose.className = "comment-compose"; compose.append(commentInput, commentSave);
+  commentsSection.append(comments, compose);
+  main.append(descriptionSection, attachmentsSection, commentsSection);
+
+  const side = make("aside"); side.className = "task-editor-side"; side.setAttribute("aria-label", "Task details");
+  const statusSection = section("Status", "check-circle");
+  const flags = make("div"); flags.className = "state-toggles";
+  // Each state is an on/off pill; the checkbox inside is what the keyboard and screen readers use.
+  for (const [label, input] of [["Done", done], ["Doing", doing], ["On hold", hold]] as const) { const row = make("label"); row.className = "state-toggle"; row.append(input, make("span", label)); flags.append(row); }
+  statusSection.append(flags);
+  const dueSection = section("Due date", "calendar", due.id); dueSection.append(due);
+  side.append(statusSection, dueSection);
+
+  const foot = make("footer"); foot.className = "task-editor-foot";
+  if (readOnly) foot.append(make("p", "You can view this workspace but not change it."));
+  foot.append(cancel, save);
+  body.append(main, side);
+  dialog.append(head, body, foot); backdrop.append(dialog);
   const dismiss = () => { backdrop.remove(); document.removeEventListener("keydown", onKey); };
   const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") dismiss(); };
   document.addEventListener("keydown", onKey);
-  close.onclick = dismiss;
+  close.onclick = dismiss; cancel.onclick = dismiss;
   backdrop.onclick = event => { if (event.target === backdrop) dismiss(); };
   root.append(backdrop); close.focus();
   let revision = workspace.revision;
@@ -194,7 +235,7 @@ async function openTask(root: HTMLElement, api: ServiceApi, workspace: Workspace
   }
   const loadComments = async () => {
     const result = await api.taskComments(workspace.id, task.id); revision = result.revision;
-    comments.replaceChildren(...result.comments.map(comment => { const row = make("article"); row.className = "comment"; row.append(make("p", comment.message), make("small", comment.added_at)); return row; }));
+    comments.replaceChildren(...result.comments.map(comment => { const row = make("article"); row.className = "comment"; const when = document.createElement("time"); when.textContent = readableDate(comment.added_at); when.dateTime = comment.added_at; when.title = comment.added_at; row.append(make("p", comment.message), when); return row; }));
   };
   try { await loadComments(); } catch (error) { comments.textContent = error instanceof Error ? error.message : "Could not load comments."; }
   try { attachments = await api.taskAttachments(workspace.id, task.id); renderAttachments(); } catch (error) { attachmentList.append(make("p", error instanceof Error ? error.message : "Could not load attachments.")); }
@@ -313,7 +354,9 @@ async function renderWorkspace(root: HTMLElement, api: ServiceApi, workspace: Wo
           header.append(heading, close); form.append(header);
           const published = make("label"); const enabled = document.createElement("input");
           enabled.type = "checkbox"; enabled.name = "published"; enabled.checked = Boolean(saved);
-          published.append(enabled, document.createTextNode(" Publish this board")); form.append(published);
+          published.className = "publish-toggle";
+          const publishedCopy = make("span"); publishedCopy.append(make("strong", "Publish this board"), make("small", "Anyone with the link can view it. They cannot change anything."));
+          published.append(enabled, publishedCopy); form.append(published);
           const title = make("label", "Public title"); const titleInput = document.createElement("input");
           titleInput.name = "public_label"; titleInput.maxLength = 120; titleInput.value = saved?.public_label || ""; titleInput.placeholder = board.name;
           title.append(titleInput); form.append(title);
