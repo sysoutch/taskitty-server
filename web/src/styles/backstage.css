@@ -60,15 +60,20 @@
 .board-stage { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; gap: 10px; }
 
 /* Publishing settings ---------------------------------------------------- */
-.publish-settings { flex: none; border: 1px solid var(--tk-line); border-radius: var(--tk-radius-md); background: var(--tk-paper); }
-.publish-settings > summary { display: flex; align-items: center; gap: var(--tk-space-2); padding: 9px 14px; color: var(--tk-blue-deep); font-weight: var(--tk-fw-bold); cursor: pointer; list-style: none; }
-.publish-settings > summary::-webkit-details-marker { display: none; }
-.publish-settings[open] > summary { border-bottom: 1px solid var(--tk-line-soft); }
-.publish-settings .publish-card { max-height: min(56dvh, 560px); overflow-y: auto; border: 0; box-shadow: none; }
+.publish-settings-button { align-self: flex-start; flex: none; }
+.publish-dialog { width: min(720px, calc(100% - 24px)); max-height: min(850px, calc(100dvh - 24px)); padding: 0; border: 1px solid var(--tk-line); border-radius: var(--tk-radius-xl); background: var(--tk-paper); box-shadow: var(--tk-shadow-lg); }
+.publish-dialog::backdrop { background: #2d271280; backdrop-filter: blur(3px); }
+.publish-dialog .publish-card { gap: 18px; padding: 22px; border: 0; background: transparent; box-shadow: none; }
+.publish-head { display: flex; align-items: start; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--tk-line-soft); }
+.publish-board-name { margin: 4px 0 0; color: var(--tk-muted); overflow-wrap: anywhere; }
 .publish-card h2 { margin: 0; font-size: var(--tk-fs-xl); letter-spacing: -.02em; }
-.publish-card fieldset { display: grid; gap: 6px; margin: 0; padding: 12px; border: 1px solid var(--tk-line); border-radius: var(--tk-radius-md); }
+.publish-card fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--tk-line); border-radius: var(--tk-radius-md); }
 .publish-card legend { padding: 0 6px; font-weight: var(--tk-fw-bold); }
-.publish-card > button { justify-self: start; }
+.publish-card fieldset label { min-width: 0; padding: 9px 10px; border: 1px solid var(--tk-line-soft); border-radius: var(--tk-radius-sm); background: #fff; overflow-wrap: anywhere; }
+.publish-card fieldset label:has(input:checked) { border-color: var(--tk-orange); background: #fff8e9; }
+.publish-status { margin: 0; color: var(--tk-red); }
+.publish-status:empty { display: none; }
+.publish-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding-top: 14px; border-top: 1px solid var(--tk-line-soft); }
 
 /* Rows of checkbox + label. */
 .options { display: flex; flex-wrap: wrap; gap: 10px 18px; }

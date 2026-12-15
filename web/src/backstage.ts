@@ -297,18 +297,27 @@ async function renderWorkspace(root: HTMLElement, api: ServiceApi, workspace: Wo
         if (renderId !== workspaceRenderId || currentBoardRender !== boardRenderId) return;
         stage.replaceChildren();
         if (workspace.role === "owner") {
+          const openSettings = actionButton("Publishing settings", "sliders", "secondary publish-settings-button");
+          stage.append(openSettings);
+          openSettings.onclick = () => {
           const saved = byBoard.get(board.id);
-          const settings = make("details"); settings.className = "publish-settings";
-          const summary = make("summary"); summary.append(iconNode("sliders", 16), document.createTextNode("Publishing settings")); settings.append(summary);
+          const settings = document.createElement("dialog"); settings.className = "publish-dialog";
+          settings.setAttribute("aria-labelledby", "publish-dialog-title");
           const form = make("form") as HTMLFormElement; form.className = "publish-card";
-          form.append(make("h2", board.name));
+          const header = make("header"); header.className = "publish-head";
+          const heading = make("div"); const headingTitle = make("h2", "Publishing settings"); headingTitle.id = "publish-dialog-title";
+          const boardName = make("p", board.name); boardName.className = "publish-board-name";
+          heading.append(headingTitle, boardName);
+          const close = actionButton("", "x", "secondary icon-button"); close.setAttribute("aria-label", "Close publishing settings");
+          close.onclick = () => settings.close();
+          header.append(heading, close); form.append(header);
           const published = make("label"); const enabled = document.createElement("input");
           enabled.type = "checkbox"; enabled.name = "published"; enabled.checked = Boolean(saved);
           published.append(enabled, document.createTextNode(" Publish this board")); form.append(published);
           const title = make("label", "Public title"); const titleInput = document.createElement("input");
           titleInput.name = "public_label"; titleInput.maxLength = 120; titleInput.value = saved?.public_label || ""; titleInput.placeholder = board.name;
           title.append(titleInput); form.append(title);
-          const hidden = make("fieldset"); hidden.append(make("legend", "Hide lists from visitors"));
+          const hidden = make("fieldset"); hidden.className = "publish-lists"; hidden.append(make("legend", "Hide lists from visitors"));
           for (const list of graph.lists) {
             const row = make("label"); const check = document.createElement("input");
             check.type = "checkbox"; check.name = "hidden_list_ids"; check.value = String(list.id); check.checked = Boolean(saved?.hidden_list_ids.includes(list.id));
@@ -319,21 +328,31 @@ async function renderWorkspace(root: HTMLElement, api: ServiceApi, workspace: Wo
             ["show_descriptions", "Show task descriptions", saved?.show_descriptions ?? true], ["show_tags", "Show task tags", saved?.show_tags ?? true],
             ["show_images", "Show task images", saved?.show_images ?? false], ["show_due_dates", "Show due dates", saved?.show_due_dates ?? true],
           ];
-          const optionList = make("div"); optionList.className = "options";
+          const optionList = make("fieldset"); optionList.className = "publish-options"; optionList.append(make("legend", "Visible task details"));
           for (const [name, label, checked] of options) {
             const row = make("label"); const check = document.createElement("input"); check.type = "checkbox"; check.name = name; check.checked = checked;
             row.append(check, document.createTextNode(` ${label}`)); optionList.append(row);
           }
-          form.append(optionList); const save = actionButton("Save publishing settings", "save"); save.type = "submit"; form.append(save);
+          const status = make("p"); status.className = "publish-status"; status.setAttribute("role", "status");
+          const footer = make("footer"); footer.className = "publish-footer";
+          const cancel = actionButton("Cancel", "x", "secondary"); cancel.onclick = () => settings.close();
+          const save = actionButton("Save settings", "save"); save.type = "submit";
+          footer.append(cancel, save); form.append(optionList, status, footer);
           form.onsubmit = event => {
             event.preventDefault();
+            save.disabled = true;
             void saveBoardSettings(root, api, workspace, board, form).then(result => {
-              if (!result) return;
+              save.disabled = false;
+              if (!result) { status.textContent = root.querySelector("#notice")?.textContent || "Could not save settings."; return; }
               if ("published" in result && result.published === false) byBoard.delete(board.id);
               else byBoard.set(board.id, result as PublicBoardSettings);
+              settings.close();
             });
           };
-          settings.append(form); stage.append(settings);
+          settings.append(form); root.append(settings);
+          settings.addEventListener("close", () => { settings.remove(); openSettings.focus(); }, { once: true });
+          settings.showModal(); close.focus();
+          };
         }
         renderTaskBrowser(root, api, workspace, graph, stage);
       } catch (error) {
