@@ -1040,7 +1040,7 @@ dependencies = [
  "aws-sdk-s3",
  "aws-types",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "dotenvy",
  "jsonwebtoken",
