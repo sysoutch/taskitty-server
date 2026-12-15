@@ -1,0 +1,133 @@
+/* The board itself: header, horizontally scrolling lists and task cards. Used
+ * by the public board page and by Backstage, on top of the desktop theme
+ * snapshot (its colour tokens: --shell, --surface, --line, ...). */
+
+/* Full-screen shell: the canvas scrolls sideways and each list scrolls
+   vertically, so a long list never stretches the whole page. */
+.board-shell {
+  display: flex;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px clamp(12px, 2vw, 30px);
+  overflow: hidden;
+}
+.board-shell .site-nav { flex: none; }
+.board-shell .site-nav a { white-space: nowrap; }
+.board-shell .lists > .empty-state { align-self: flex-start; }
+.public-board-page { flex: 1; min-height: 0; padding: 0; }
+
+.desktop-board {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--tk-radius-lg);
+  background: var(--shell);
+  box-shadow: var(--tk-shadow-md);
+}
+
+/* Header ----------------------------------------------------------------- */
+.desktop-board .board-header { display: flex; flex: none; align-items: center; gap: var(--tk-space-5); min-height: 0; padding: 14px 20px; border-bottom: 1px solid color-mix(in srgb, var(--line) 82%, var(--accent)); }
+.desktop-board .board-title-block { min-width: 0; }
+.desktop-board .board-title-block .eyebrow { margin: 0 0 5px; }
+.desktop-board .board-title-row :is(h1, h2) { margin: 0; color: var(--shell-text); font-size: clamp(22px, 2.5vw, 30px); line-height: 1.2; letter-spacing: -.035em; }
+.desktop-board .board-title-block p { margin: 5px 0 0; color: var(--shell-soft); font-size: 13px; }
+.desktop-board .board-summary { display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: var(--tk-fs-xs); }
+.desktop-board .board-summary span { padding: 5px 9px; border: 1px solid var(--line-strong); border-radius: var(--tk-radius-pill); color: var(--summary-chip-color); background: var(--summary-chip-bg); font-variant-numeric: tabular-nums; }
+.desktop-board .board-actions { display: flex; align-items: center; gap: var(--tk-space-2); margin-left: auto; }
+.desktop-board .board-search { width: min(240px, 100%); min-height: 36px; border-color: var(--line-strong); }
+
+.desktop-board .list-scroll-controls { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+.desktop-board .list-scroll-button { width: 36px; min-height: 36px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--tk-radius-md); color: var(--shell-text); background: var(--surface-raised); box-shadow: none; }
+.desktop-board .list-scroll-button:hover:not(:disabled) { border-color: var(--tk-blue); background: var(--surface); }
+
+/* Lists ------------------------------------------------------------------ */
+.desktop-board .lists {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  align-items: stretch;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 16px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-gutter: stable;
+  background: var(--shell);
+}
+.desktop-board .list {
+  display: flex;
+  width: clamp(260px, 22vw, 330px);
+  min-width: clamp(260px, 22vw, 330px);
+  height: 100%;
+  max-height: none;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-top: 3px solid #79838e;
+  border-radius: var(--tk-radius-md);
+  background: var(--list-bg);
+}
+.desktop-board .list-head { display: flex; flex: none; align-items: center; gap: 7px; min-width: 0; min-height: 54px; padding: 13px 13px 11px; color: var(--text); font-weight: var(--tk-fw-bold); }
+.desktop-board .list-head :is(h2, span:not(.count, .list-title-dot)) { flex: 1; min-width: 0; margin: 0; font-size: 15px; letter-spacing: 0; overflow-wrap: anywhere; }
+.desktop-board .list-head .count { display: grid; min-width: 24px; height: 24px; place-items: center; padding: 0 6px; border-radius: var(--tk-radius-sm); color: var(--text-soft); background: var(--summary-chip-bg); font-size: var(--tk-fs-xs); font-variant-numeric: tabular-nums; }
+.desktop-board .cards { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-height: 0; padding: 0 10px 12px; overflow-y: auto; scrollbar-gutter: stable; }
+.desktop-board .list-empty { margin: 10px 4px; color: var(--tk-muted); font-size: 13px; }
+
+/* Task cards ------------------------------------------------------------- */
+.desktop-board .task-choice {
+  display: block;
+  flex: none;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--tk-radius-md);
+  color: var(--text);
+  background: var(--surface-raised);
+  box-shadow: 0 1px 2px #5a431014;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+}
+.desktop-board button.task-choice:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface); transform: translateY(-1px); box-shadow: var(--tk-shadow-sm); }
+.desktop-board article.task-choice { cursor: default; }
+.desktop-board .task-choice .card-title { display: block; font-weight: var(--tk-fw-semibold); line-height: 1.35; overflow-wrap: anywhere; }
+.desktop-board .task-choice .task-description { margin: 8px 0 0; color: var(--text-soft); font-size: 13px; font-weight: var(--tk-fw-medium); }
+/* A done card stays readable; only its title steps back. */
+.desktop-board .task-choice.done { border-left: 3px solid var(--tk-green); }
+.desktop-board .task-choice.done .card-title { color: var(--muted); text-decoration: line-through; }
+.desktop-board .task-choice .task-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.desktop-board .task-choice .task-tag { padding: 3px 7px; border: 1px solid var(--tag-color, #f97316); border-radius: var(--tk-radius-sm); color: var(--tag-text, #fff); background: var(--tag-color, #f97316); font-size: 11px; font-weight: var(--tk-fw-bold); line-height: 1.2; }
+.desktop-board .task-choice .card-meta { display: flex; align-items: center; gap: 9px; min-height: 22px; margin-top: 10px; color: var(--muted); font-size: var(--tk-fs-xs); }
+.desktop-board .task-choice .card-meta .meta-item { display: inline-flex; align-items: center; gap: 4px; }
+.desktop-board .task-choice .badge.due { display: inline-flex; align-items: center; gap: 4px; color: var(--text-soft); white-space: nowrap; }
+
+/* Scrollbars in the board's warm palette. */
+.desktop-board .lists,
+.desktop-board .cards,
+.board-switcher,
+.workspace-list,
+.publish-settings .publish-card { scrollbar-color: #bba64a #fff8d8; scrollbar-width: thin; }
+
+@media (max-width: 760px) {
+  .board-shell { padding: 10px; }
+  .board-shell .site-nav { flex-wrap: wrap; gap: 4px 12px; }
+  .board-shell .site-nav > div { gap: 10px; }
+  .desktop-board .board-header { flex-wrap: wrap; align-items: flex-start; padding: 12px; }
+  .desktop-board .board-actions { width: auto; }
+  .desktop-board .lists { padding: 10px; }
+  .desktop-board .list { width: min(82vw, 300px); min-width: min(82vw, 300px); }
+}

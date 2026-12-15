@@ -3,13 +3,34 @@ import { contentTypeFor, formatBytes, sha256Hex, uploadToPresignedUrl } from "./
 import { hasActiveSession, tokenKey } from "./session";
 import { boardScrollControls } from "./board-scroll";
 import { discordLink } from "./community";
+import { readableTextOn } from "./color";
+import { icon, iconNode, type IconName } from "./icons";
 
 const brand = '<img class="brand-logo" src="/taskitty-text.png" alt="Taskitty">';
+/** Tag colour used when a tag has none of its own (Taskitty orange). */
+const DEFAULT_TAG_COLOR = "#f97316";
 
 function make(tag: keyof HTMLElementTagNameMap, text?: string) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
   return node;
+}
+
+/** A button with a leading icon; an empty label makes an icon-only button. */
+function actionButton(label: string, iconName: IconName, className = ""): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  if (className) button.className = className;
+  button.append(iconNode(iconName, 16));
+  if (label) button.append(document.createTextNode(label));
+  return button;
+}
+
+/** A section heading with a leading icon. */
+function iconHeading(text: string, iconName: IconName): HTMLElement {
+  const heading = make("h3");
+  heading.append(iconNode(iconName), document.createTextNode(text));
+  return heading;
 }
 
 function showNotice(root: HTMLElement, message: string, error = false) {
@@ -34,7 +55,7 @@ async function authenticate(root: HTMLElement, api: ServiceApi) {
 }
 
 function renderAuth(root: HTMLElement, api: ServiceApi) {
-  root.innerHTML = `<main class="backstage-page"><nav class="site-nav"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><div><a href="/">← Public home</a>${discordLink}</div></nav><p class="eyebrow">PRIVATE WORKSPACE ADMINISTRATION</p><h1>Taskitty backstage</h1><section class="auth-card"><label>Email<input id="email" type="email" autocomplete="username"></label><label>Password<input id="password" type="password" autocomplete="current-password"></label><div><button id="login">Sign in</button></div><p class="muted">Accounts are created only by this server's administrator.</p><p id="notice" class="notice"></p></section></main>`;
+  root.innerHTML = `<main class="backstage-page"><nav class="site-nav"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><div><a href="/">${icon("arrow-left", 16)}Public home</a>${discordLink}</div></nav><p class="eyebrow">${icon("lock", 14)} PRIVATE WORKSPACE ADMINISTRATION</p><h1>Taskitty backstage</h1><section class="auth-card"><h2 class="auth-card-title">${icon("log-in", 22)}Sign in</h2><label>Email<input id="email" type="email" autocomplete="username"></label><label>Password<input id="password" type="password" autocomplete="current-password"></label><div><button id="login" type="button">${icon("log-in", 16)}Sign in</button></div><p class="muted">Accounts are created only by this server's administrator.</p><p id="notice" class="notice"></p></section></main>`;
   root.querySelector<HTMLButtonElement>("#login")!.onclick = () => void authenticate(root, api);
 }
 
@@ -60,25 +81,32 @@ async function saveBoardSettings(root: HTMLElement, api: ServiceApi, workspace: 
 }
 
 async function openTask(root: HTMLElement, api: ServiceApi, workspace: Workspace, task: SharedTask) {
+  // The dialog sits on a dimmed backdrop; a click on the backdrop, the close
+  // button or Escape dismisses it without saving.
+  const backdrop = make("div"); backdrop.className = "task-editor-backdrop";
   const dialog = make("section"); dialog.className = "task-editor";
+  dialog.setAttribute("role", "dialog"); dialog.setAttribute("aria-modal", "true"); dialog.setAttribute("aria-label", `Task: ${task.name}`);
+  const body = make("div"); body.className = "task-editor-body";
   const title = document.createElement("input"); title.value = task.name;
   const description = document.createElement("textarea"); description.value = task.description || "";
   const done = document.createElement("input"); done.type = "checkbox"; done.checked = task.done;
   const doing = document.createElement("input"); doing.type = "checkbox"; doing.checked = task.doing;
   const hold = document.createElement("input"); hold.type = "checkbox"; hold.checked = task.on_hold;
   const due = document.createElement("input"); due.value = task.due || ""; due.placeholder = "Due date";
-  const save = make("button", "Save task") as HTMLButtonElement;
-  const close = make("button", "Close") as HTMLButtonElement; close.className = "secondary";
+  const save = actionButton("Save task", "save");
+  const close = actionButton("", "x", "secondary icon-button"); close.setAttribute("aria-label", "Close"); close.title = "Close";
   const commentInput = document.createElement("textarea"); commentInput.placeholder = "Write a comment";
-  const commentSave = make("button", "Add comment") as HTMLButtonElement;
+  const commentSave = actionButton("Add comment", "send", "secondary");
   const comments = make("div"); comments.className = "comments";
   const readOnly = workspace.role === "viewer";
   for (const field of [title, description, done, doing, hold, due, save, commentInput, commentSave]) field.disabled = readOnly;
-  dialog.append(close, make("h2", task.name), make("label", "Title"), title, make("label", "Description"), description);
+  const head = make("header"); head.className = "task-editor-head";
+  head.append(make("h2", task.name), close);
+  body.append(make("label", "Title"), title, make("label", "Description"), description);
   const flags = make("div"); flags.className = "options";
   for (const [label, input] of [["Done", done], ["Doing", doing], ["On hold", hold]] as const) { const row = make("label"); row.append(input, document.createTextNode(` ${label}`)); flags.append(row); }
   const attachmentsSection = make("section"); attachmentsSection.className = "attachments";
-  attachmentsSection.append(make("h3", "Attachments"));
+  attachmentsSection.append(iconHeading("Attachments", "paperclip"));
   const attachmentList = make("div"); attachmentList.className = "attachment-list";
   const attachmentStatus = make("p"); attachmentStatus.className = "attachment-status";
   const progressTrack = make("div"); progressTrack.className = "attachment-progress";
@@ -87,12 +115,18 @@ async function openTask(root: HTMLElement, api: ServiceApi, workspace: Workspace
   const fileInput = document.createElement("input"); fileInput.type = "file"; fileInput.multiple = true; fileInput.setAttribute("aria-label", "Files to attach to this task");
   let attachButton: HTMLButtonElement | null = null;
   if (!readOnly) {
-    attachButton = make("button", "Attach files") as HTMLButtonElement;
+    attachButton = actionButton("Attach files", "paperclip", "secondary");
     const uploadRow = make("div"); uploadRow.className = "attach-upload";
     uploadRow.append(fileInput, attachButton); attachmentsSection.append(uploadRow);
   }
-  dialog.append(flags, make("label", "Due date"), due, attachmentsSection, save, make("h3", "Comments"), comments, commentInput, commentSave);
-  close.onclick = () => dialog.remove(); root.append(dialog);
+  body.append(flags, make("label", "Due date"), due, attachmentsSection, save, iconHeading("Comments", "message-square"), comments, commentInput, commentSave);
+  dialog.append(head, body); backdrop.append(dialog);
+  const dismiss = () => { backdrop.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") dismiss(); };
+  document.addEventListener("keydown", onKey);
+  close.onclick = dismiss;
+  backdrop.onclick = event => { if (event.target === backdrop) dismiss(); };
+  root.append(backdrop); close.focus();
   let revision = workspace.revision;
   let attachments: TaskAttachment[] = [];
   const renderAttachments = () => {
@@ -100,7 +134,7 @@ async function openTask(root: HTMLElement, api: ServiceApi, workspace: Workspace
       const row = make("div"); row.className = "attachment-row";
       const name = make("span", att.name); name.className = "attachment-name";
       const size = make("span", att.byte_len != null ? formatBytes(att.byte_len) : "size unknown"); size.className = "attachment-size";
-      const download = make("button", "Download") as HTMLButtonElement;
+      const download = actionButton("Download", "download", "secondary");
       download.onclick = async () => {
         try {
           const result = await api.assetDownloadUrl(workspace.id, att.hash);
@@ -109,7 +143,7 @@ async function openTask(root: HTMLElement, api: ServiceApi, workspace: Workspace
       };
       row.append(name, size, download);
       if (!readOnly) {
-        const remove = make("button", "Remove") as HTMLButtonElement; remove.className = "danger";
+        const remove = actionButton("Remove", "trash", "danger");
         remove.onclick = async () => {
           try {
             const result = await api.detachTaskAsset(workspace.id, task.id, att.attachment_id, workspace.revision);
@@ -207,14 +241,14 @@ function renderTaskBrowser(root: HTMLElement, api: ServiceApi, workspace: Worksp
         if (task.description.trim()) { const description = make("p", task.description); description.className = "task-description"; card.append(description); }
         if (task.tags?.length) {
           const tags = make("div"); tags.className = "task-tags";
-          for (const tag of task.tags.slice(0, 3)) { const label = make("span", tag.name); label.className = "task-tag"; label.style.setProperty("--tag-color", tag.color || "#f97316"); tags.append(label); }
+          for (const tag of task.tags.slice(0, 3)) { const label = make("span", tag.name); label.className = "task-tag"; const tagColor = tag.color || DEFAULT_TAG_COLOR; label.style.setProperty("--tag-color", tagColor); label.style.setProperty("--tag-text", readableTextOn(tagColor)); tags.append(label); }
           card.append(tags);
         }
         const meta = make("div"); meta.className = "card-meta";
         const state = task.done ? "Done" : task.doing ? "Doing" : task.on_hold ? "On hold" : "";
         if (state) meta.append(make("span", state));
-        if (task.due) { const due = make("span", `Due ${task.due.slice(0, 10)}`); due.className = "badge due"; meta.append(due); }
-        if (task.comment_count) { const comments = make("span", `▱ ${task.comment_count}`); comments.className = "meta-item"; meta.append(comments); }
+        if (task.due) { const due = make("span"); due.className = "badge due"; due.append(iconNode("calendar", 13), document.createTextNode(`Due ${task.due.slice(0, 10)}`)); meta.append(due); }
+        if (task.comment_count) { const comments = make("span"); comments.className = "meta-item"; comments.title = "Comments"; comments.append(iconNode("message-square", 13), document.createTextNode(String(task.comment_count))); meta.append(comments); }
         if (meta.childElementCount) card.append(meta);
         card.onclick = () => void openTask(root, api, workspace, task);
         cards.append(card);
@@ -265,7 +299,7 @@ async function renderWorkspace(root: HTMLElement, api: ServiceApi, workspace: Wo
         if (workspace.role === "owner") {
           const saved = byBoard.get(board.id);
           const settings = make("details"); settings.className = "publish-settings";
-          settings.append(make("summary", "⚙ Publishing settings"));
+          const summary = make("summary"); summary.append(iconNode("sliders", 16), document.createTextNode("Publishing settings")); settings.append(summary);
           const form = make("form") as HTMLFormElement; form.className = "publish-card";
           form.append(make("h2", board.name));
           const published = make("label"); const enabled = document.createElement("input");
@@ -290,7 +324,7 @@ async function renderWorkspace(root: HTMLElement, api: ServiceApi, workspace: Wo
             const row = make("label"); const check = document.createElement("input"); check.type = "checkbox"; check.name = name; check.checked = checked;
             row.append(check, document.createTextNode(` ${label}`)); optionList.append(row);
           }
-          form.append(optionList); const save = make("button", "Save publishing settings") as HTMLButtonElement; save.type = "submit"; form.append(save);
+          form.append(optionList); const save = actionButton("Save publishing settings", "save"); save.type = "submit"; form.append(save);
           form.onsubmit = event => {
             event.preventDefault();
             void saveBoardSettings(root, api, workspace, board, form).then(result => {
@@ -307,8 +341,8 @@ async function renderWorkspace(root: HTMLElement, api: ServiceApi, workspace: Wo
       }
     };
     for (const board of boards) {
-      const button = make("button", `▤ ${board.name}`) as HTMLButtonElement;
-      button.type = "button"; button.className = "board-choice"; button.dataset.boardId = String(board.id);
+      const button = actionButton(board.name, "kanban", "board-choice");
+      button.dataset.boardId = String(board.id);
       button.onclick = () => void showBoard(board);
       switcher.append(button);
     }
@@ -320,7 +354,7 @@ async function renderWorkspace(root: HTMLElement, api: ServiceApi, workspace: Wo
 
 export async function renderBackstage(root: HTMLElement, api: ServiceApi) {
   if (!hasActiveSession()) return renderAuth(root, api);
-  root.innerHTML = `<main class="backstage-page backstage-board-page"><nav class="site-nav"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><div><a href="/">← Public home</a>${discordLink}<button id="logout" class="secondary">Sign out</button></div></nav><p class="eyebrow">PRIVATE WORKSPACE ADMINISTRATION</p><h1>Taskitty backstage</h1><p id="notice" class="notice"></p><section class="admin-layout"><aside id="workspaces" class="workspace-list">Loading workspaces…</aside><section id="content" class="publish-list">Choose a workspace.</section></section></main>`;
+  root.innerHTML = `<main class="backstage-page backstage-board-page"><nav class="site-nav"><a class="brand" href="/" aria-label="Taskitty home">${brand}</a><div><a href="/">${icon("arrow-left", 16)}Public home</a>${discordLink}<button id="logout" class="secondary" type="button">${icon("log-out", 16)}Sign out</button></div></nav><p class="eyebrow">${icon("lock", 14)} PRIVATE WORKSPACE ADMINISTRATION</p><h1>Taskitty backstage</h1><p id="notice" class="notice"></p><section class="admin-layout"><aside id="workspaces" class="workspace-list">Loading workspaces…</aside><section id="content" class="publish-list">Choose a workspace.</section></section></main>`;
   root.querySelector<HTMLButtonElement>("#logout")!.onclick = () => { sessionStorage.removeItem(tokenKey); renderAuth(root, api); };
   try {
     const workspaces = await api.workspaces();

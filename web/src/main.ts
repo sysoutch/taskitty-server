@@ -3,7 +3,10 @@ import { renderBackstage } from "./backstage";
 import { renderPublicBoard, renderPublicHome } from "./public";
 import { activeToken } from "./session";
 import "./styles/tokens.css";
-import "./styles/app.css";
+import "./styles/base.css";
+import "./styles/site.css";
+import "./styles/board.css";
+import "./styles/backstage.css";
 
 const root = document.querySelector<HTMLDivElement>("#app");
 if (!root) throw new Error("Taskitty app root is missing");

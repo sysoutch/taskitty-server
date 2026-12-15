@@ -1,1 +1,70 @@
-:root{--tk-cream:#fffbed;--tk-yellow:#ffe600;--tk-orange:#f97316;--tk-blue:#1678f9;--tk-ink:#2d2712;--tk-muted:#71663b;--tk-line:#e7cf71}
+/* Design tokens for the hosted web client.
+ *
+ * Brand colours come first; the scales below them (space, radius, type,
+ * shadow, motion) follow the same steps as the desktop app's
+ * base/_tokens.scss so the website, Backstage and the desktop read as one
+ * product. Every name carries the --tk- prefix: the desktop theme snapshot
+ * (public/taskitty-rust-theme.css) is loaded on the same page and owns the
+ * unprefixed --radius-*, --fs-* and --shadow-* names for the board it styles.
+ */
+:root {
+  /* Brand */
+  --tk-cream: #fffbed;
+  --tk-paper: #fffdf4;
+  --tk-yellow: #ffe600;
+  --tk-yellow-deep: #f2c200;
+  --tk-orange: #f97316;
+  --tk-orange-deep: #c2410c;
+  --tk-blue: #1678f9;
+  --tk-blue-deep: #0757bc;
+  --tk-blue-wash: #eaf3ff;
+  --tk-green: #2f9e44;
+  --tk-red: #a22915;
+  --tk-red-wash: #fff0e9;
+  --tk-ink: #2d2712;
+  --tk-ink-soft: #645a3b;
+  --tk-muted: #71663b;
+  --tk-line: #e7cf71;
+  --tk-line-soft: #eadba4;
+
+  /* Spacing: a 4px grid */
+  --tk-space-1: 4px;
+  --tk-space-2: 8px;
+  --tk-space-3: 12px;
+  --tk-space-4: 16px;
+  --tk-space-5: 20px;
+  --tk-space-6: 24px;
+  --tk-space-8: 32px;
+  --tk-space-12: 48px;
+  --tk-space-16: 64px;
+
+  /* Corner radii */
+  --tk-radius-sm: 6px;
+  --tk-radius-md: 10px;
+  --tk-radius-lg: 14px;
+  --tk-radius-xl: 20px;
+  --tk-radius-pill: 999px;
+
+  /* Type. Quicksand carries weights 300-700. */
+  --tk-fs-xs: 12px;
+  --tk-fs-sm: 14px;
+  --tk-fs-md: 16px;
+  --tk-fs-lg: 18px;
+  --tk-fs-xl: 21px;
+  --tk-fw-medium: 500;
+  --tk-fw-semibold: 600;
+  --tk-fw-bold: 700;
+
+  /* Elevation, tinted with the warm ink so shadows sit on cream, not grey */
+  --tk-shadow-sm: 0 1px 2px #5a431010, 0 4px 12px #5a43100f;
+  --tk-shadow-md: 0 2px 6px #5a431012, 0 12px 28px #5a43101c;
+  --tk-shadow-lg: 0 6px 14px #5a431016, 0 28px 64px #5a43102e;
+
+  /* Motion */
+  --tk-dur-quick: .14s;
+  --tk-dur-base: .2s;
+  --tk-ease-out: cubic-bezier(.2, .8, .2, 1);
+
+  /* Focus */
+  --tk-focus-outline: 3px solid #1678f9a6;
+}

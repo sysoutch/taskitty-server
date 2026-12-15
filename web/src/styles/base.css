@@ -1,0 +1,193 @@
+/* Page foundation: document, type, links, buttons, form fields and the small
+ * pieces every page shares (eyebrow, notices, empty states, icons). */
+
+* { box-sizing: border-box; }
+
+/* The desktop theme snapshot switches text selection off, as a native window
+   would. A website must let visitors select and copy text. */
+*,
+*::before,
+*::after {
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+
+:root { color-scheme: light; }
+html { scroll-behavior: smooth; }
+
+body {
+  /* The imported desktop theme is a fixed-height shell. The hosted client
+     scrolls the document; board columns keep their own scroll areas. */
+  min-width: 0;
+  min-height: 100vh;
+  margin: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  color: var(--tk-ink);
+  font: var(--tk-fs-md)/1.55 "Quicksand", ui-sans-serif, system-ui, sans-serif;
+  background-color: var(--tk-cream);
+  background-image:
+    radial-gradient(ellipse at 9% 18%, #ffeab8a8 0, transparent 24rem),
+    radial-gradient(ellipse at 94% 9%, #dcecffc7 0, transparent 30rem),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='440' height='360' viewBox='0 0 440 360'%3E%3Cg fill='%23f97316' fill-opacity='.055' transform='translate(38 36)'%3E%3Cellipse cx='34' cy='25' rx='9' ry='13' transform='rotate(-26 34 25)'/%3E%3Cellipse cx='58' cy='16' rx='9' ry='13'/%3E%3Cellipse cx='82' cy='25' rx='9' ry='13' transform='rotate(26 82 25)'/%3E%3Cpath d='M26 57c0-20 14-34 32-34s32 14 32 34c0 15-13 22-32 22S26 72 26 57Z'/%3E%3C/g%3E%3Cg fill='%231678f9' fill-opacity='.045' transform='translate(294 170) rotate(-18)'%3E%3Cellipse cx='22' cy='17' rx='7' ry='10'/%3E%3Cellipse cx='40' cy='10' rx='7' ry='10'/%3E%3Cellipse cx='58' cy='17' rx='7' ry='10'/%3E%3Cpath d='M13 43c0-15 11-26 27-26s27 11 27 26c0 11-11 17-27 17S13 54 13 43Z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: auto, auto, 440px 360px;
+}
+
+#app { min-height: 100vh; }
+
+/* Type ------------------------------------------------------------------- */
+h1, h2, h3, p { margin-top: 0; }
+h1 { font-size: clamp(44px, 7vw, 80px); font-weight: var(--tk-fw-bold); line-height: 1; letter-spacing: -.055em; }
+h2 { font-size: clamp(27px, 4vw, 40px); font-weight: var(--tk-fw-bold); line-height: 1.1; letter-spacing: -.04em; }
+h3 { font-size: var(--tk-fs-lg); font-weight: var(--tk-fw-bold); letter-spacing: -.02em; }
+
+a { color: var(--tk-blue-deep); text-underline-offset: 3px; }
+a:hover { color: var(--tk-blue); }
+
+.muted { color: var(--tk-muted); }
+
+.icon { flex: none; vertical-align: -.18em; }
+
+/* Small label above a heading. */
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 18px;
+  color: var(--tk-orange-deep);
+  font-size: var(--tk-fs-xs);
+  font-weight: var(--tk-fw-bold);
+  letter-spacing: .1em;
+}
+.eyebrow-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tk-orange); box-shadow: 0 0 0 5px #f973161c; }
+
+/* Buttons ---------------------------------------------------------------- */
+/* A bare <button> is the page's main action: Taskitty yellow. */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tk-space-2);
+  min-height: 42px;
+  padding: 9px 16px;
+  border: 1px solid var(--tk-yellow-deep);
+  border-radius: var(--tk-radius-md);
+  color: var(--tk-ink);
+  background: var(--tk-yellow);
+  box-shadow: 0 1px 0 #ffffff8c inset, var(--tk-shadow-sm);
+  font: inherit;
+  font-weight: var(--tk-fw-bold);
+  line-height: 1.2;
+  cursor: pointer;
+  transition: transform var(--tk-dur-quick) ease, background-color var(--tk-dur-quick) ease,
+    border-color var(--tk-dur-quick) ease, box-shadow var(--tk-dur-quick) ease;
+}
+button:hover:not(:disabled) { background: #ffed3d; box-shadow: 0 1px 0 #ffffff8c inset, var(--tk-shadow-md); transform: translateY(-1px); }
+button:active:not(:disabled) { transform: translateY(1px); box-shadow: var(--tk-shadow-sm); }
+button:disabled { cursor: not-allowed; opacity: .55; }
+
+.secondary { border-color: #1678f966; color: var(--tk-blue-deep); background: #fff; box-shadow: var(--tk-shadow-sm); }
+.secondary:hover:not(:disabled) { border-color: var(--tk-blue); background: var(--tk-blue-wash); }
+
+button.danger { border-color: #a2291566; color: var(--tk-red); background: #fff; }
+button.danger:hover:not(:disabled) { border-color: var(--tk-red); background: var(--tk-red-wash); }
+
+.text-button {
+  min-height: 0;
+  margin-top: 9px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--tk-blue-deep);
+  background: transparent;
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.text-button:hover:not(:disabled) { background: transparent; box-shadow: none; transform: none; color: var(--tk-blue); }
+
+/* Square button that holds only an icon. */
+.icon-button { width: 38px; min-height: 38px; padding: 0; border-color: var(--tk-line); background: #fff; }
+.icon-button:hover:not(:disabled) { border-color: var(--tk-blue); background: var(--tk-blue-wash); }
+
+/* Fields ----------------------------------------------------------------- */
+.field-input,
+.auth-card input,
+.publish-card input:not([type="checkbox"]),
+.task-editor input:not([type="checkbox"], [type="file"]),
+.task-editor textarea,
+.board-search {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--tk-line);
+  border-radius: var(--tk-radius-md);
+  color: var(--tk-ink);
+  background: #fff;
+  font: inherit;
+}
+
+/* The browser's own "Choose files" button, dressed as a secondary button. */
+input[type="file"]::file-selector-button {
+  margin-right: var(--tk-space-3);
+  padding: 7px 12px;
+  border: 1px solid var(--tk-line);
+  border-radius: var(--tk-radius-md);
+  color: var(--tk-ink);
+  background: #fff;
+  font: inherit;
+  font-size: var(--tk-fs-sm);
+  font-weight: var(--tk-fw-bold);
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover { border-color: var(--tk-blue); background: var(--tk-blue-wash); }
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: var(--tk-focus-outline);
+  outline-offset: 3px;
+}
+
+/* Status line under a form or page title. */
+.notice { min-height: 1.5em; font-weight: var(--tk-fw-bold); }
+.notice.error { color: var(--tk-red); }
+
+/* Empty and error states ------------------------------------------------- */
+.empty-state {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  min-height: 118px;
+  padding: 23px;
+  border: 1px dashed #d9c985;
+  border-radius: var(--tk-radius-lg);
+  background: #fffefa;
+}
+.empty-state > span {
+  display: grid;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: var(--tk-radius-lg);
+  color: var(--tk-orange-deep);
+  background: #fff1c7;
+  font-size: var(--tk-fs-xl);
+}
+.empty-state strong { font-size: 17px; }
+.empty-state h1 { margin-bottom: 8px; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.03em; }
+.empty-state p { margin: 3px 0 0; color: var(--tk-muted); }
+.error-state > span { color: var(--tk-red); background: var(--tk-red-wash); }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}

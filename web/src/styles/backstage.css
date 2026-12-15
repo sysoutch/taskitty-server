@@ -1,0 +1,150 @@
+/* Backstage: sign-in, the workspace and board browser, publishing settings and
+ * the task dialog. */
+
+.backstage-page { width: min(1120px, calc(100% - 48px)); min-height: 100vh; margin: auto; padding-top: 48px; }
+.backstage-page h1 { max-width: 680px; font-size: clamp(36px, 6vw, 62px); }
+.backstage-page .site-nav { margin-bottom: 45px; }
+.backstage-page .site-nav button { min-height: 38px; padding: 7px 14px; }
+
+/* Shared panel look for the sign-in card, workspace list and settings form. */
+.auth-card,
+.publish-card,
+.workspace-list {
+  display: grid;
+  gap: var(--tk-space-3);
+  padding: 18px;
+  border: 1px solid var(--tk-line);
+  border-radius: var(--tk-radius-lg);
+  background: #fffefae8;
+  box-shadow: var(--tk-shadow-sm);
+}
+
+/* Sign-in ---------------------------------------------------------------- */
+.auth-card { max-width: 460px; padding: 24px; border-top: 5px solid var(--tk-orange); box-shadow: var(--tk-shadow-md); }
+.auth-card-title { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: var(--tk-fs-xl); letter-spacing: -.02em; }
+.auth-card-title .icon { color: var(--tk-orange-deep); }
+.auth-card label,
+.publish-card label { display: grid; gap: 5px; font-weight: var(--tk-fw-bold); }
+.auth-card .muted { margin: 0; font-size: var(--tk-fs-sm); }
+.auth-card .notice:empty { display: none; }
+
+/* Workspace and board browser ------------------------------------------- */
+.backstage-board-page {
+  display: flex;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px clamp(12px, 2vw, 30px);
+  overflow: hidden;
+}
+.backstage-board-page .site-nav { flex: none; margin: 0; }
+.backstage-board-page .site-nav a { white-space: nowrap; }
+.backstage-board-page > .eyebrow { flex: none; margin: 0; }
+.backstage-board-page > h1 { flex: none; max-width: none; margin: 0; font-size: clamp(26px, 3vw, 40px); }
+.backstage-board-page > .notice { flex: none; min-height: 0; margin: 0; }
+.backstage-board-page > .notice:empty { display: none; }
+
+.admin-layout { display: grid; flex: 1; grid-template-columns: clamp(190px, 18vw, 250px) minmax(0, 1fr); gap: var(--tk-space-4); min-height: 0; margin: 0; }
+.workspace-list { align-content: start; min-height: 0; overflow-y: auto; border-top: 5px solid var(--tk-blue); }
+.workspace-choice { justify-content: flex-start; border-color: var(--tk-line); background: #fff; box-shadow: none; text-align: left; }
+.workspace-choice:hover:not(:disabled) { border-color: var(--tk-blue); background: var(--tk-blue-wash); }
+.workspace-choice.selected,
+.board-choice.selected { border-color: var(--tk-blue); color: var(--tk-blue-deep); background: var(--tk-blue-wash); }
+
+.publish-list { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 10px; }
+.board-switcher { display: flex; flex: none; gap: 7px; padding: 2px 2px 8px; overflow-x: auto; }
+.board-choice { flex: none; min-height: 36px; padding: 6px 12px; border-color: var(--tk-line); background: var(--tk-paper); box-shadow: none; font-size: 13px; white-space: nowrap; }
+.board-choice:hover:not(:disabled) { border-color: var(--tk-blue); background: var(--tk-blue-wash); }
+.board-stage { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; gap: 10px; }
+
+/* Publishing settings ---------------------------------------------------- */
+.publish-settings { flex: none; border: 1px solid var(--tk-line); border-radius: var(--tk-radius-md); background: var(--tk-paper); }
+.publish-settings > summary { display: flex; align-items: center; gap: var(--tk-space-2); padding: 9px 14px; color: var(--tk-blue-deep); font-weight: var(--tk-fw-bold); cursor: pointer; list-style: none; }
+.publish-settings > summary::-webkit-details-marker { display: none; }
+.publish-settings[open] > summary { border-bottom: 1px solid var(--tk-line-soft); }
+.publish-settings .publish-card { max-height: min(56dvh, 560px); overflow-y: auto; border: 0; box-shadow: none; }
+.publish-card h2 { margin: 0; font-size: var(--tk-fs-xl); letter-spacing: -.02em; }
+.publish-card fieldset { display: grid; gap: 6px; margin: 0; padding: 12px; border: 1px solid var(--tk-line); border-radius: var(--tk-radius-md); }
+.publish-card legend { padding: 0 6px; font-weight: var(--tk-fw-bold); }
+.publish-card > button { justify-self: start; }
+
+/* Rows of checkbox + label. */
+.options { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.options label,
+.publish-card fieldset label,
+.publish-card > label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; font-weight: var(--tk-fw-medium); cursor: pointer; }
+
+/* Task dialog ------------------------------------------------------------ */
+.task-editor-backdrop {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 5vh 16px;
+  background: #2d271280;
+  backdrop-filter: blur(3px);
+  animation: task-editor-fade var(--tk-dur-base) ease both;
+}
+.task-editor {
+  display: flex;
+  width: min(680px, 100%);
+  max-height: 90vh;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--tk-line);
+  border-radius: var(--tk-radius-xl);
+  background: var(--tk-paper);
+  box-shadow: var(--tk-shadow-lg);
+  animation: task-editor-rise var(--tk-dur-base) var(--tk-ease-out) both;
+}
+.task-editor-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--tk-space-4); padding: 16px 20px; border-bottom: 1px solid var(--tk-line-soft); }
+.task-editor-head h2 { min-width: 0; margin: 0; font-size: var(--tk-fs-xl); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.task-editor-body { display: grid; gap: var(--tk-space-3); min-height: 0; padding: 18px 20px 22px; overflow-y: auto; }
+.task-editor-body > label { margin-bottom: -6px; color: var(--tk-ink-soft); font-size: var(--tk-fs-sm); font-weight: var(--tk-fw-bold); }
+.task-editor-body h3 { display: flex; align-items: center; gap: var(--tk-space-2); margin: 10px 0 0; }
+.task-editor-body > button { justify-self: start; }
+.task-editor textarea { min-height: 90px; resize: vertical; }
+
+@keyframes task-editor-fade { from { opacity: 0; } }
+@keyframes task-editor-rise { from { opacity: 0; transform: translateY(10px) scale(.985); } }
+
+/* Comments */
+.comments { display: grid; gap: var(--tk-space-2); }
+.comments:empty::before { color: var(--tk-muted); font-size: var(--tk-fs-sm); content: "No comments yet."; }
+.comment { padding: 10px 12px; border: 1px solid var(--tk-line-soft); border-left: 3px solid var(--tk-orange); border-radius: var(--tk-radius-sm); background: #fff; }
+.comment p { margin: 0 0 4px; }
+.comment small { color: var(--tk-muted); }
+
+/* Attachments */
+.attachments { display: grid; gap: var(--tk-space-2); }
+.attachments h3 { margin-top: 10px; }
+.attachment-list { display: grid; gap: 6px; }
+.attachment-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 10px; border: 1px solid var(--tk-line); border-radius: var(--tk-radius-md); background: #fff; }
+/* The basis keeps a long file name on its own line instead of one letter per row. */
+.attachment-name { flex: 1 1 160px; min-width: 0; font-weight: var(--tk-fw-bold); overflow-wrap: anywhere; }
+.attachment-size { color: var(--tk-muted); font-size: var(--tk-fs-sm); white-space: nowrap; }
+.attachment-row button { min-height: 32px; padding: 4px 10px; border-color: var(--tk-line); background: var(--tk-paper); box-shadow: none; font-size: var(--tk-fs-sm); }
+.attachment-row button.danger { border-color: #a2291566; color: var(--tk-red); }
+.attach-upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tk-space-2); }
+.attach-upload input[type="file"] { width: auto; max-width: 100%; padding: 6px; font: inherit; font-size: var(--tk-fs-sm); }
+.attachment-status { min-height: 1.2em; margin: 0; color: var(--tk-muted); font-weight: var(--tk-fw-bold); }
+.attachment-status:empty { display: none; }
+.attachment-progress { display: none; height: 8px; overflow: hidden; border-radius: 4px; background: #f3e9c8; }
+.attachment-progress span { display: block; width: 0; height: 100%; background: var(--tk-orange); transition: width var(--tk-dur-base) ease; }
+
+@media (max-width: 760px) {
+  .backstage-page { padding-top: 35px; }
+  .backstage-page .site-nav { flex-wrap: wrap; gap: 10px; margin-bottom: 30px; }
+  .backstage-page .site-nav > div { gap: 10px; }
+  .backstage-board-page { padding: 10px; }
+  .backstage-board-page .site-nav { gap: 4px 12px; margin: 0; }
+  .admin-layout { display: flex; flex-direction: column; gap: 8px; }
+  /* Workspaces become a horizontal strip above the board. */
+  .backstage-board-page .workspace-list { display: flex; flex: none; gap: 7px; max-height: 58px; padding: 5px; overflow-x: auto; overflow-y: hidden; }
+  .backstage-board-page .workspace-choice { flex: none; min-height: 36px; padding: 6px 10px; white-space: nowrap; }
+  .task-editor-backdrop { padding: 10px; }
+  .task-editor { max-height: calc(100dvh - 20px); }
+}
