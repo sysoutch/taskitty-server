@@ -135,8 +135,14 @@ else
   echo "Keeping existing $deploy_dir/.env."
 fi
 
-docker rmi -f taskitty-global-data-service-app 2>/dev/null || true
-docker compose build --no-cache app
+if ! docker compose build app; then
+  echo "ERROR: image build failed. Check free space and inodes on the server:" >&2
+  df -h /tmp "$HOME" >&2 || true
+  df -i /tmp "$HOME" >&2 || true
+  docker system df >&2 || true
+  echo "Inspect Docker build cache with 'docker builder du' before deciding whether to prune it." >&2
+  exit 1
+fi
 docker compose up -d --remove-orphans
 # Check service startup separately from the static web output. Compose assigns
 # project-prefixed container names, so use the Compose service for both checks.
