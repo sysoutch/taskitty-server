@@ -3,6 +3,15 @@
 > **Status: alpha.** Back up your database and object storage before upgrading.
 > See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
+![The public welcome page of a Taskitty server](docs/images/welcome.png)
+
+| Clients | Backstage sign-in |
+| --- | --- |
+| ![The welcome page section that links the desktop app, the Android app and the server](docs/images/clients.png) | ![The Backstage sign-in page for workspace owners](docs/images/backstage-sign-in.png) |
+
+The pictures show the public pages of a running server. Accounts are created
+only by the server's administrator.
+
 Taskitty Server is the self-hosted shared-workspace API and browser frontend.
 The Rust package and container binary still use the internal
 `global-data-service` name for deployment compatibility.
